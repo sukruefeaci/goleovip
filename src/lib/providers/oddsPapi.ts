@@ -6,38 +6,56 @@ import { nameSimilarity } from "./teamNames";
 
 /**
  * OddsPapi (oddspapi.io, v4): Pinnacle'ın (yurt dışı, düşük marjlı) oranları: 1X2, KG, gol, ilk yarı gol, takım golleri, korner.
- * Ücretsiz plan ayda 250 istek: ayda en çok MONTH_BUDGET, günde en çok DAY_BUDGET istek yapılır.
+ * Aylık / günlük istek bütçesi plana göre (aşağıda: loadPlan).
  *  - Fikstür listesi (önümüzdeki ~47 saat) 12 saatte bir: 1 istek
  *  - Oranlar: sitedeki maçların ligleri, 5'er lig tek istekte (odds-by-tournaments), her lig ~20 saatte bir
  * Anahtar: Vercel'de ODDSPAPI_KEY ortam değişkeni (yoksa hiçbir şey yapılmaz). Anahtar adreste apiKey parametresiyle gider.
  */
 
 const BASE = "https://api.oddspapi.io/v4";
-const MONTH_BUDGET = 240;
-const DAY_BUDGET = 8;
-const FX_REFRESH_MS = 12 * 3600_000;
-const ODDS_REFRESH_MS = 20 * 3600_000;
+/**
+ * Plana göre ayarlar: hesaptaki aylık istek limiti (/v4/account) okunur, bütçe ve yenileme sıklığı ona göre belirlenir.
+ *  - Ücretsiz (250/ay): ayda 240, günde 8 istek; fikstür 12 saatte, oranlar 20 saatte bir
+ *  - Büyük plan (≥2000/ay, ör. 5000): limitin %96'sı; fikstür 4 saatte, oranlar 6 saatte, maça 6 saatten az kalanlar 2 saatte bir
+ */
+interface Plan { book: string; limit: number }
+let PLAN: Plan = { book: "pinnacle", limit: 250 };
+const big = () => PLAN.limit >= 2000;
+const MONTH_BUDGET_OF = () => Math.floor(PLAN.limit * 0.96);
+const DAY_BUDGET_OF = () => Math.max(8, Math.floor(MONTH_BUDGET_OF() / 31));
+const FX_REFRESH_MS_OF = () => (big() ? 4 : 12) * 3600_000;
+const ODDS_REFRESH_MS_OF = () => (big() ? 6 : 20) * 3600_000;
+const SOON_REFRESH_MS_OF = () => (big() ? 2 : 20) * 3600_000;
+const CALLS_PER_RUN_OF = () => (big() ? 4 : 2);
+const FX_REFRESH_MS = 12 * 3600_000; // sayfa tetikleyicisi için (en uzun aralık)
 /** Tercih sırası: plana göre hangisi açıksa o kullanılır (ücretli planlarda Pinnacle "pinnacle+30" adıyla gelir) */
 const BOOK_PREF = ["pinnacle", "pinnacle+30", "betfair-ex", "bet365"];
 const BOOK_LABEL: Record<string, string> = { pinnacle: "Pinnacle", "pinnacle+30": "Pinnacle", "betfair-ex": "Betfair Borsası", bet365: "Bet365" };
-const BOOK_KEY = "op:book";
+const PLAN_KEY = "op:plan";
 
-/** Planın izin verdiği en iyi şirket: /v4/account (kotadan yemez), günde bir kontrol */
-async function pickBookmaker(): Promise<string> {
-  const cached = await getJSON<{ at: string; book: string }>(BOOK_KEY).catch(() => null);
-  if (cached && Date.now() - Date.parse(cached.at) < 24 * 3600_000) return cached.book;
-  let book = "pinnacle";
+/** Plan bilgisi: izin verilen en iyi şirket ve aylık istek limiti; /v4/account (kotadan yemez), 6 saatte bir kontrol */
+async function loadPlan(): Promise<Plan> {
+  const cached = await getJSON<Plan & { at: string }>(PLAN_KEY).catch(() => null);
+  if (cached && Date.now() - Date.parse(cached.at) < 6 * 3600_000) return (PLAN = { book: cached.book, limit: cached.limit });
+  let plan: Plan = cached ? { book: cached.book, limit: cached.limit } : { book: "pinnacle", limit: 250 };
   try {
     const res = await fetch(`${BASE}/account?apiKey=${encodeURIComponent(opKey()!)}`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
-    const j = (await res.json()) as { subscriptions?: { is_active?: boolean; bookmakers?: Record<string, unknown> }[] };
+    const j = (await res.json()) as { subscriptions?: { is_active?: boolean; request_limit?: number; bookmakers?: Record<string, unknown> }[] };
     const sub = j.subscriptions?.find((s) => s.is_active) ?? j.subscriptions?.[0];
     const avail = Object.keys(sub?.bookmakers ?? {});
-    book = BOOK_PREF.find((b) => avail.includes(b)) ?? avail[0] ?? "pinnacle";
+    plan = { book: BOOK_PREF.find((b) => avail.includes(b)) ?? avail[0] ?? "pinnacle", limit: Number(sub?.request_limit) || plan.limit };
   } catch {
-    /* hesap okunamazsa varsayılan */
+    /* hesap okunamazsa son bilinen */
   }
-  await setJSON(BOOK_KEY, { at: new Date().toISOString(), book }).catch(() => {});
-  return book;
+  await setJSON(PLAN_KEY, { ...plan, at: new Date().toISOString() }).catch(() => {});
+  return (PLAN = plan);
+}
+
+/** Kurulum sayfası için: aylık bütçe ve plan */
+export async function opPlan(): Promise<{ book: string; limit: number; monthBudget: number; dayBudget: number }> {
+  const c = await getJSON<Plan>(PLAN_KEY).catch(() => null);
+  if (c) PLAN = { book: c.book, limit: c.limit };
+  return { ...PLAN, monthBudget: MONTH_BUDGET_OF(), dayBudget: DAY_BUDGET_OF() };
 }
 
 export const opKey = () => process.env.ODDSPAPI_KEY?.trim() || null;
@@ -67,9 +85,9 @@ async function opGet<T>(path: string): Promise<T | null> {
   const key = opKey();
   const store = getStore();
   if (!key || !store) return null;
-  const m = await store.incr(monthKey(), 40 * 86400).catch(() => MONTH_BUDGET + 1);
-  const d = await store.incr(dayKey(), 2 * 86400).catch(() => DAY_BUDGET + 1);
-  if (m > MONTH_BUDGET || d > DAY_BUDGET) return null; // kota korunur
+  const m = await store.incr(monthKey(), 40 * 86400).catch(() => MONTH_BUDGET_OF() + 1);
+  const d = await store.incr(dayKey(), 2 * 86400).catch(() => DAY_BUDGET_OF() + 1);
+  if (m > MONTH_BUDGET_OF() || d > DAY_BUDGET_OF()) return null; // kota korunur
   const sep = path.includes("?") ? "&" : "?";
   const res = await fetch(`${BASE}${path}${sep}apiKey=${encodeURIComponent(key)}`, { cache: "no-store", signal: AbortSignal.timeout(25000) });
   if (!res.ok) {
@@ -131,7 +149,7 @@ async function loadFx(): Promise<FxState | null> {
 /** Fikstür listesini (gerekirse) yenile */
 async function refreshFx(now: number): Promise<{ st: FxState | null; requests: number }> {
   const st = await loadFx();
-  if (st && now - Date.parse(st.at) < FX_REFRESH_MS) return { st, requests: 0 };
+  if (st && now - Date.parse(st.at) < FX_REFRESH_MS_OF()) return { st, requests: 0 };
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
   const raw = await opGet<RawFixture[]>(`/fixtures?sportId=10&statusId=0&from=${iso(now)}&to=${iso(now + 47 * 3600_000)}`);
   if (!raw) return { st, requests: 0 };
@@ -170,11 +188,12 @@ function matchFixture(list: OpFixture[], m: { home: string; away: string; kickof
  * Zamanlayıcıdan çağrılır: fikstürleri ve sitedeki maçların liglerinin oranlarını kademeli çeker.
  * maxCalls: bu çalışmada en çok kaç oran isteği (her biri 5 lig).
  */
-export async function syncOddsPapi(analyses: Analysis[], now = Date.now(), maxCalls = 2) {
+export async function syncOddsPapi(analyses: Analysis[], now = Date.now(), maxCalls?: number) {
   if (!opKey() || !getStore()) return { requests: 0, note: "anahtar yok" };
   await setJSON(LAST_KEY, { at: new Date(now).toISOString(), running: true }).catch(() => {});
   try {
-    const r = await syncInner(analyses, now, maxCalls);
+    await loadPlan();
+    const r = await syncInner(analyses, now, maxCalls ?? CALLS_PER_RUN_OF());
     await setJSON(LAST_KEY, { at: new Date(now).toISOString(), ok: true, r }).catch(() => {});
     memo = null;
     return r;
@@ -203,6 +222,7 @@ async function syncInner(analyses: Analysis[], now: number, maxCalls: number) {
   const list = Object.values(st.fx);
   // Sitede olan, başlamamış maçların ligleri: maç sayısına göre
   const count = new Map<number, number>();
+  const soonest = new Map<number, number>();
   let matched = 0;
   for (const a of analyses) {
     const t = Date.parse(a.match.kickoff);
@@ -213,14 +233,21 @@ async function syncInner(analyses: Analysis[], now: number, maxCalls: number) {
     // iddaa'da korner çizgisi olan maçların ligleri önce (açıklar en çok orada çıkar)
     const corners = (a.match.iddaaStat ?? []).some((l) => l.key.startsWith("cor"));
     count.set(f.tid, (count.get(f.tid) ?? 0) + (corners ? 3 : 1));
+    soonest.set(f.tid, Math.min(soonest.get(f.tid) ?? Infinity, t));
   }
   const odds: OddsState = (await getJSON<OddsState>(ODDS_KEY).catch(() => null)) ?? { v: 1, odds: {}, tAt: {} };
   const due = [...count.entries()]
-    .filter(([tid]) => !odds.tAt[tid] || now - Date.parse(odds.tAt[tid]) > ODDS_REFRESH_MS)
-    .sort((x, y) => y[1] - x[1])
+    .filter(([tid]) => {
+      if (!odds.tAt[tid]) return true;
+      // maça 6 saatten az kalan ligler daha sık yenilenir (büyük planda)
+      const lim = (soonest.get(tid) ?? Infinity) - now < 6 * 3600_000 ? SOON_REFRESH_MS_OF() : ODDS_REFRESH_MS_OF();
+      return now - Date.parse(odds.tAt[tid]) > lim;
+    })
+    // önce hiç çekilmemiş ligler, sonra maçı en yakın olanlar, sonra maç sayısı
+    .sort((x, y) => Number(!!odds.tAt[x[0]]) - Number(!!odds.tAt[y[0]]) || (soonest.get(x[0]) ?? 0) - (soonest.get(y[0]) ?? 0) || y[1] - x[1])
     .map(([tid]) => tid);
   let fetched = 0;
-  const book = due.length ? await pickBookmaker() : "pinnacle";
+  const book = PLAN.book;
   for (let i = 0; i < maxCalls && due.length; i++) {
     const batch = due.splice(0, 5);
     if (i > 0) await new Promise((r) => setTimeout(r, 1100)); // uç nokta sınırı: 1 sn
