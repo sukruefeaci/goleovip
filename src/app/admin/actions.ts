@@ -116,3 +116,18 @@ export async function sendGapResultsNow() {
   if (typeof r === "number") back(r ? `${r} oran açığı sonucu kanala gönderildi.` : "Gönderilecek sonuçlanmış oran açığı paylaşımı yok (sonuçlar maç bitiminden ~2 saat sonra işlenir).");
   else back(`Gönderilemedi: ${r}`, false);
 }
+
+/** Kanal paylaşımları: canlı / maç önü / oran açığı tek tek aç-kapat */
+export async function toggleChannel(formData: FormData) {
+  await requireAdmin();
+  const kind = String(formData.get("kind"));
+  const on = formData.get("on") === "1";
+  const cur = await telegramSettings();
+  const label = kind === "canli" ? "Canlı tahmin" : kind === "mac" ? "Maç önü tahmin" : "Oran açığı";
+  if (kind === "canli") await saveTelegramSettings({ ...cur, liveEnabled: on });
+  else if (kind === "mac") await saveTelegramSettings({ ...cur, pre: { ...cur.pre, enabled: on } });
+  else if (kind === "acik") await saveTelegramSettings({ ...cur, gap: { ...cur.gap, enabled: on } });
+  else back("Geçersiz seçim.", false);
+  if (on) await setTelegramEnabled(true);
+  back(`${label} paylaşımı ${on ? "açıldı" : "kapatıldı"}.`);
+}

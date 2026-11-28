@@ -19,6 +19,10 @@ export interface TelegramSettings {
   minOdd: number; // en düşük iddaa canlı oranı
   cooldownMin: number; // iki paylaşım arası en az dakika
   results: boolean; // paylaşılan tahminlerin sonucunu (kazandı/kaybetti) da gönder
+  /** Canlı tahminlerin otomatik paylaşımı (admin: Kanal paylaşımları) */
+  liveEnabled: boolean;
+  /** Tek seferlik geçiş yapıldı mı (canlı + maç önü kapatıldı, yalnız oran açığı açık) */
+  mig1?: boolean;
   /** Maç önü (Maçlar sistemi) paylaşımı */
   pre: PreSettings;
   /** Oran açığı paylaşımı */
@@ -42,7 +46,7 @@ export interface PreSettings {
   hoursBefore: number; // maça en çok kaç saat kala paylaşılır
   results: boolean;
 }
-export const DEFAULT_PRE: PreSettings = { enabled: true, minProb: 65, minOdd: 1.5, cooldownMin: 30, hoursBefore: 6, results: true };
+export const DEFAULT_PRE: PreSettings = { enabled: false, minProb: 65, minOdd: 1.5, cooldownMin: 30, hoursBefore: 6, results: true };
 export const SETTINGS_KEY = "tg:settings";
 let settingsMemo: { at: number; v: TelegramSettings } | null = null;
 
@@ -50,9 +54,18 @@ let settingsMemo: { at: number; v: TelegramSettings } | null = null;
 export async function telegramSettings(): Promise<TelegramSettings> {
   if (settingsMemo && Date.now() - settingsMemo.at < 15_000) return settingsMemo.v;
   const cfg = telegramConfig();
-  const base: TelegramSettings = { minProb: cfg?.minProb ?? 70, minOdd: LIVE_MIN_ODD, cooldownMin: cfg?.cooldownMin ?? 30, results: true, pre: DEFAULT_PRE, gap: DEFAULT_GAP };
+  const base: TelegramSettings = { minProb: cfg?.minProb ?? 70, minOdd: LIVE_MIN_ODD, cooldownMin: cfg?.cooldownMin ?? 30, results: true, liveEnabled: false, pre: DEFAULT_PRE, gap: DEFAULT_GAP };
   const saved = getStore() ? await getJSON<Partial<TelegramSettings>>(SETTINGS_KEY).catch(() => null) : null;
-  const v = { ...base, ...(saved ?? {}), pre: { ...DEFAULT_PRE, ...(saved?.pre ?? {}) }, gap: { ...DEFAULT_GAP, ...(saved?.gap ?? {}) } };
+  const v: TelegramSettings = { ...base, ...(saved ?? {}), pre: { ...DEFAULT_PRE, ...(saved?.pre ?? {}) }, gap: { ...DEFAULT_GAP, ...(saved?.gap ?? {}) } };
+  // Tek seferlik: kanalda yalnız oran açıkları paylaşılsın (canlı ve maç önü kapatılır)
+  if (!v.mig1 && getStore()) {
+    v.liveEnabled = false;
+    v.pre = { ...v.pre, enabled: false };
+    v.gap = { ...v.gap, enabled: true };
+    v.mig1 = true;
+    await setJSON(SETTINGS_KEY, v).catch(() => {});
+    await setTelegramEnabled(true).catch(() => {});
+  }
   settingsMemo = { at: Date.now(), v };
   return v;
 }
@@ -347,6 +360,7 @@ export async function shareLivePicks(list: LiveShare[], budgetMs = 7000, now = D
   if (!cfg || !store) return 0;
   if (!(await isTelegramEnabled())) return 0; // admin panelinden durdurulmuş
   const set = await telegramSettings(); // admin panelindeki eşikler
+  if (!set.liveEnabled) return 0; // canlı paylaşımı kapalı
   const todo = list
     .filter((s) => Math.round(s.rec.prob * 100) >= set.minProb && !!s.rec.odd && s.rec.odd >= set.minOdd)
     .sort((a, b) => b.rec.prob - a.rec.prob || b.rec.confidence - a.rec.confidence);

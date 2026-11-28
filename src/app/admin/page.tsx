@@ -4,7 +4,7 @@ import { getStore } from "@/lib/auth/store";
 import { isTelegramEnabled, telegramConfig, telegramSettings } from "@/lib/telegram";
 import { KIND_LABEL, parseKind, SCOPE_LABEL, sharedStats, type StatsKind, type StatsScope } from "@/lib/tgStats";
 import { gapLastResult } from "@/lib/tgGap";
-import { sendGapResultsNow, saveGapSettings, savePreSettings, saveSettings, sendPreResultsNow, sendResultsNow, shareStats, toggleTelegram } from "./actions";
+import { sendGapResultsNow, toggleChannel, saveGapSettings, savePreSettings, saveSettings, sendPreResultsNow, sendResultsNow, shareStats, toggleTelegram } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +49,34 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       </div>
       {ok && <div className="notice subtle">✓ {ok}</div>}
       {err && <div className="notice">⚠ {err}</div>}
+
+      {cfg && (
+        <section className="card pad adm">
+          <h2 className="card-title">📢 Kanal paylaşımları</h2>
+          <p className="muted small" style={{ marginTop: 0 }}>
+            Kanala otomatik giden paylaşımları buradan tek dokunuşla aç/kapat. Kapalı olanın sonuç (kazandı/kaybetti) mesajları da gitmez.
+          </p>
+          {(
+            [
+              ["canli", "🔴 Canlı tahminler", set.liveEnabled],
+              ["mac", "⚽ Maç önü tahminler", set.pre.enabled],
+              ["acik", "🔍 Oran açıkları", set.gap.enabled],
+            ] as [string, string, boolean][]
+          ).map(([k, label, on]) => {
+            const live = on && enabled;
+            return (
+              <form key={k} action={toggleChannel} className="ch-row">
+                <input type="hidden" name="kind" value={k} />
+                <input type="hidden" name="on" value={live ? "0" : "1"} />
+                <span className={`adm-dot ${live ? "on" : "off"}`} aria-hidden />
+                <b>{label}</b>
+                <span className={`small ${live ? "pos" : "muted"}`}>{live ? "Açık" : "Kapalı"}</span>
+                <button className={`btn ${live ? "danger" : "primary"}`}>{live ? "Kapat" : "Aç"}</button>
+              </form>
+            );
+          })}
+        </section>
+      )}
 
       <section className="card pad adm">
         <h2 className="card-title">Telegram paylaşımı</h2>

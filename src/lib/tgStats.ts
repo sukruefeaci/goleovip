@@ -339,7 +339,10 @@ export async function postSharedResults(now = Date.now(), budgetMs = 15000, forc
   const cfg = telegramConfig();
   if (!cfg || !getStore()) return 0;
   if (!force && !(await isTelegramEnabled())) return 0;
-  if (!force && !(await telegramSettings()).results) return 0;
+  if (!force) {
+    const st = await telegramSettings();
+    if (!st.results || !st.liveEnabled) return 0; // canlı paylaşımı kapalıysa sonuçları da gitmez
+  }
   const list = await loadShared();
   const pending = list.filter((p) => !p.resultSentAt && now - Date.parse(p.at) < 24 * 3600_000);
   if (!pending.length) return 0;
