@@ -771,3 +771,7 @@ details.rest .oa-list, details.rest .match-list, details.rest .lc-list { opacity
 .ch-row .btn { padding: 8px 18px; min-width: 84px; }
 .ch-clear { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .gp-sum { margin-bottom: 14px; display: grid; gap: 4px; }
+/* Oran açığı: tercih başına kanalda paylaş */
+.gp-share { margin-top: 8px; }
+.gp-share .btn { padding: 8px 16px; font-size: 14px; }
+.gp-shared { margin-top: 8px; color: var(--good); font-weight: 700; }

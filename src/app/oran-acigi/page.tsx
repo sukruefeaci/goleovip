@@ -5,7 +5,11 @@ import { isLineGap, isSuspectGap, lineGapSize, scanGaps, type GapRow } from "@/l
 import { afKey, findAfOdds, loadAfDay } from "@/lib/providers/apiFootball";
 import { loadOpDay, needsOpSync, opKey, syncOddsPapi } from "@/lib/providers/oddsPapi";
 import { inBackground } from "@/lib/background";
-import { gapDaySummary, loadAllGaps, recordAllGaps, shareOddsGaps } from "@/lib/tgGap";
+import { currentUser } from "@/lib/auth/current";
+import { isAdmin } from "@/lib/admin";
+import { telegramConfig } from "@/lib/telegram";
+import { shareGapToChannel } from "./actions";
+import { gapDaySummary, loadAllGaps, recordAllGaps, sharedGapKeys, shareOddsGaps } from "@/lib/tgGap";
 import { trDate } from "@/lib/tracking";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +18,9 @@ const MINS = [0, 3, 5, 10] as const;
 const pc = (x: number) => `%${Math.round(x * 100)}`;
 const fmtLine = (x: number) => x.toFixed(1).replace(".", ",");
 
-function GapLine({ r }: { r: GapRow }) {
+type ShareCtx = { admin: boolean; matchId: string; shared: boolean; back: string; started: boolean };
+
+function GapLine({ r, sh }: { r: GapRow; sh?: ShareCtx }) {
   const lg = isLineGap(r);
   return (
     <div className={`gp-row ${lg ? "gp-line" : ""}`}>
@@ -51,12 +57,28 @@ function GapLine({ r }: { r: GapRow }) {
       {isSuspectGap(r) && (
         <div className="small gp-warn">⚠ Çok büyük açık: son dakika kadro / saha haberi ya da oran hatası olabilir. Oynamadan önce kontrol et.</div>
       )}
+      {sh?.admin && !sh.started && (
+        sh.shared ? (
+          <div className="gp-shared small">✓ Kanalda paylaşıldı · sonucu otomatik gönderilecek</div>
+        ) : (
+          <form action={shareGapToChannel} className="gp-share">
+            <input type="hidden" name="id" value={sh.matchId} />
+            <input type="hidden" name="key" value={r.key} />
+            <input type="hidden" name="back" value={sh.back} />
+            <button className="btn small-btn">📤 Kanalda paylaş</button>
+          </form>
+        )
+      )}
     </div>
   );
 }
 
-export default async function OddsGapPage({ searchParams }: { searchParams: Promise<{ min?: string; cizgi?: string }> }) {
+export default async function OddsGapPage({ searchParams }: { searchParams: Promise<{ min?: string; cizgi?: string; tg?: string }> }) {
   const q = await searchParams;
+  const admin = isAdmin(await currentUser()) && !!telegramConfig();
+  const sharedSet = admin ? await sharedGapKeys().catch(() => new Set<string>()) : new Set<string>();
+  const back = `/oran-acigi${q.min || q.cizgi ? `?${new URLSearchParams(Object.fromEntries(Object.entries({ min: q.min, cizgi: q.cizgi }).filter(([, v]) => v)) as Record<string, string>)}` : ""}`;
+  const nowMs = Date.now();
   const min = MINS.includes(Number(q.min) as (typeof MINS)[number]) ? Number(q.min) : 3;
   const onlyLine = q.cizgi === "1";
   const { analyses, banner } = await loadAnalyses();
@@ -97,6 +119,7 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
   return (
     <div className="page-narrow">
       {banner && <div className="notice">⚠ {banner}</div>}
+      {q.tg && <div className={`notice ${q.tg === "ok" ? "subtle" : ""}`}>{q.tg === "ok" ? "✓ Kanalda paylaşıldı. Maç bitince sonucu otomatik gönderilecek." : `⚠ ${q.tg}`}</div>}
       <div className="seg oa-switch">
         <Link href="/oran-analizi">📊 Oran analizi</Link>
         <Link href="/oran-acigi" className="on">
@@ -156,7 +179,7 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
         {matches.map((g) => {
           const k = kickoffParts(g.a.match.kickoff);
           return (
-            <section key={g.a.match.id} className="card oa-row">
+            <section key={g.a.match.id} id={`m-${g.a.match.id}`} className="card oa-row">
               <div className="oa-top">
                 <span className="muted small">
                   {k.date} · {k.time} · {g.a.match.league}
@@ -170,7 +193,7 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
                 <div className="muted small">Yurt dışına göre beklenen toplam gol {g.expectedGoals.toFixed(2).replace(".", ",")}</div>
               )}
               {g.rows.slice(0, 6).map((r) => (
-                <GapLine key={r.key} r={r} />
+                <GapLine key={r.key} r={r} sh={{ admin, matchId: g.a.match.id, shared: sharedSet.has(`${g.a.match.id}|${r.key}`), back, started: Date.parse(g.a.match.kickoff) <= nowMs }} />
               ))}
             </section>
           );
@@ -184,7 +207,7 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
             {nearest.map((g) => {
               const k = kickoffParts(g.a.match.kickoff);
               return (
-                <section key={g.a.match.id} className="card oa-row">
+                <section key={g.a.match.id} id={`m-${g.a.match.id}`} className="card oa-row">
                   <div className="oa-top">
                     <span className="muted small">
                       {k.date} · {k.time} · {g.a.match.league}
@@ -195,7 +218,7 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
                     {g.a.match.home.name} <span className="vs">vs</span> {g.a.match.away.name}
                   </Link>
                   {g.rows.map((r) => (
-                    <GapLine key={r.key} r={r} />
+                    <GapLine key={r.key} r={r} sh={{ admin, matchId: g.a.match.id, shared: sharedSet.has(`${g.a.match.id}|${r.key}`), back, started: Date.parse(g.a.match.kickoff) <= nowMs }} />
                   ))}
                 </section>
               );

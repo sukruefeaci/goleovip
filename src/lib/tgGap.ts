@@ -1,6 +1,6 @@
 import { getJSON, getStore, setJSON } from "./auth/store";
 import { foreignOddsLookup } from "./foreignOdds";
-import { isLineGap, isSuspectGap, lineGapSize, scanGaps, type GapMatch, type GapRow } from "./oddsGap";
+import { gapsFor, isLineGap, isSuspectGap, lineGapSize, scanGaps, type GapMatch, type GapRow } from "./oddsGap";
 import { C, div, isTelegramEnabled, loadFonts, sendPhoto, telegramConfig, telegramSettings } from "./telegram";
 import type { Analysis } from "./types";
 import { fotmobFinalScore, loadDay, pickWon, trDate, withMatchStats, type SnapResult } from "./tracking";
@@ -181,14 +181,26 @@ async function shareInner(analyses: Analysis[], now: number): Promise<number | s
   if ((await store.incr(LOCK_KEY, 50).catch(() => 2)) !== 1) return 0;
   const sk = sentKey(pick.g.a.match.id, pick.r.key);
   if (!(await store.setNX(sk, new Date(now).toISOString()).catch(() => false))) return 0;
-  try {
-    const res = await sendPhoto(cfg.token, cfg.chat, await renderGapImage(pick.g, pick.r), gapCaption(pick.g, pick.r));
-    if (!res.ok) throw new Error(res.error ?? "gönderilemedi");
-  } catch (e) {
+  const sent = await sendGap(pick.g, pick.r, now);
+  if (!sent.ok) {
     await store.reset(sk).catch(() => {});
-    return `hata: ${(e as Error).message}`;
+    return `hata: ${sent.error}`;
   }
   await store.set(LAST_KEY, String(now));
+  return 1;
+}
+
+/** Kartı kanala gönderir ve paylaşım kaydına ekler (sonucu otomatik gönderilir) */
+async function sendGap(g: GapMatch, r: GapRow, now: number): Promise<{ ok: boolean; error?: string }> {
+  const cfg = telegramConfig();
+  if (!cfg) return { ok: false, error: "Telegram ayarlı değil" };
+  const pick = { g, r };
+  try {
+    const res = await sendPhoto(cfg.token, cfg.chat, await renderGapImage(g, r), gapCaption(g, r));
+    if (!res.ok) return { ok: false, error: res.error ?? "gönderilemedi" };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
   const a = pick.g.a;
   const list = await loadGapShared();
   list.push({
@@ -207,7 +219,30 @@ async function shareInner(analyses: Analysis[], now: number): Promise<number | s
     at: new Date(now).toISOString(),
   });
   await setJSON(LIST_KEY, list.slice(-500));
-  return 1;
+  return { ok: true };
+}
+
+/** Admin: oran açığı sayfasındaki bir tercihi hemen paylaş (eşik ve bekleme süresine bakılmaz; aynı tercih bir kez) */
+export async function shareGapNow(analyses: Analysis[], matchId: string, key: string, now = Date.now()): Promise<{ ok: boolean; error?: string }> {
+  const store = getStore();
+  if (!store) return { ok: false, error: "Veritabanı bağlı değil" };
+  const a = analyses.find((x) => x.match.id === matchId);
+  if (!a) return { ok: false, error: "Maç bulunamadı" };
+  if (Date.parse(a.match.kickoff) <= now) return { ok: false, error: "Maç başlamış" };
+  const afFor = await foreignOddsLookup(now);
+  const g = gapsFor(a, afFor(a));
+  const r = g?.rows.find((x) => x.key === key);
+  if (!g || !r) return { ok: false, error: "Bu tercih için yurt dışı oranı bulunamadı" };
+  const sk = sentKey(matchId, key);
+  if (!(await store.setNX(sk, new Date(now).toISOString()).catch(() => false))) return { ok: false, error: "Bu tercih zaten paylaşıldı" };
+  const res = await sendGap(g, r, now);
+  if (!res.ok) await store.reset(sk).catch(() => {});
+  return res;
+}
+
+/** Sayfada "paylaşıldı" göstermek için: paylaşılan maç-tercih anahtarları */
+export async function sharedGapKeys(): Promise<Set<string>> {
+  return new Set((await loadGapShared()).map((p) => `${p.id}|${p.key}`));
 }
 
 /* ------------------------------------------------------------ sonuçlar */
