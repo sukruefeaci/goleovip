@@ -217,7 +217,11 @@ const HT_KEY = /^(ht|htou|htft)/;
 
 /** Bitmiş maçların paylaşılan oran açığı tercihlerini sonuçlandırır (maç önü kayıtları + FotMob). Değişen varsa kaydeder. */
 export async function settleGapShared(now = Date.now(), budgetMs = 12000): Promise<GapShared[]> {
-  const list = await loadGapShared();
+  return settleList(LIST_KEY, now, budgetMs);
+}
+
+async function settleList(key: string, now: number, budgetMs: number): Promise<GapShared[]> {
+  const list = (await getJSON<GapShared[]>(key).catch(() => null)) ?? [];
   const open = list.filter((p) => typeof p.won !== "boolean" && Date.parse(p.kickoff) + 115 * 60_000 < now);
   if (!open.length) return list;
   const deadline = Date.now() + budgetMs;
@@ -238,20 +242,66 @@ export async function settleGapShared(now = Date.now(), budgetMs = 12000): Promi
     else if (Date.parse(p.kickoff) + 3 * 86400_000 < now) p.won = null; // 3 gün sonra hâlâ yoksa: belirsiz
     changed = true;
   }
-  if (changed) await saveMerged(list);
+  if (changed) await saveMerged(list, key);
   return list;
 }
 
 /** Listeyi en güncel kayıtla birleştirip kaydeder (bu arada eklenen paylaşımlar kaybolmasın) */
-async function saveMerged(list: GapShared[]) {
-  const latest = await loadGapShared();
+async function saveMerged(list: GapShared[], key = LIST_KEY) {
+  const latest = (await getJSON<GapShared[]>(key).catch(() => null)) ?? [];
   const k = (p: GapShared) => `${p.id}|${p.key}|${p.at}`;
   const mine = new Map(list.map((p) => [k(p), p]));
   const merged = latest.map((p) => {
     const m = mine.get(k(p));
     return m ? { ...p, res: m.res ?? p.res, won: m.won ?? p.won, resultSentAt: m.resultSentAt ?? p.resultSentAt } : p;
   });
-  await setJSON(LIST_KEY, merged.slice(-500));
+  await setJSON(key, merged.slice(key === LIST_KEY ? -500 : -4000));
+}
+
+/* ------------------------------------------------------------ tüm açıklar (paylaşılmayanlar dahil) */
+
+const ALL_KEY = "gap:all:v1";
+export const loadAllGaps = async () => (await getJSON<GapShared[]>(ALL_KEY).catch(() => null)) ?? [];
+
+/**
+ * Sistemin bulduğu her artı açığı (kanalda paylaşılsın paylaşılmasın) ilk görüldüğü andaki oranlarla kaydeder.
+ * Her maç-seçenek bir kez. Maç bitince settleAllGaps ile sonuçlanır.
+ */
+export async function recordAllGaps(analyses: Analysis[], now = Date.now()): Promise<number> {
+  if (!getStore()) return 0;
+  const afFor = await foreignOddsLookup(now);
+  const soon = analyses.filter((a) => {
+    const t = Date.parse(a.match.kickoff);
+    return t > now && t <= now + 48 * 3600_000;
+  });
+  const rows = scanGaps(soon, 0, now, afFor).flatMap((g) => g.rows.map((r) => ({ g, r })));
+  if (!rows.length) return 0;
+  const list = await loadAllGaps();
+  const seen = new Set(list.map((p) => `${p.id}|${p.key}`));
+  let added = 0;
+  for (const { g, r } of rows) {
+    const k = `${g.a.match.id}|${r.key}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    list.push({
+      id: g.a.match.id, key: r.key, league: g.a.match.league, home: g.a.match.home.name, away: g.a.match.away.name, kickoff: g.a.match.kickoff,
+      label: `${r.market} · ${r.selection}`, odd: r.odd, fair: r.fairOdd, gap: r.gap, line: isLineGap(r), book: r.book ?? g.reference, at: new Date(now).toISOString(),
+    });
+    added++;
+  }
+  if (added) await setJSON(ALL_KEY, list.slice(-4000));
+  return added;
+}
+
+export const settleAllGaps = (now = Date.now(), budgetMs = 12000) => settleList(ALL_KEY, now, budgetMs);
+
+/** Bir günün (Türkiye) tüm açıklarının özeti */
+export function gapDaySummary(list: GapShared[], date: string) {
+  const day = list.filter((p) => trDate(Date.parse(p.kickoff)) === date);
+  const decided = day.filter((p) => typeof p.won === "boolean");
+  const won = decided.filter((p) => p.won).length;
+  const profit = decided.reduce((s, p) => s + (p.won ? (p.odd - 1) * 100 : -100), 0);
+  return { found: day.length, decided: decided.length, won, profit };
 }
 
 function statLine(p: GapShared): string {

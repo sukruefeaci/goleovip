@@ -5,7 +5,8 @@ import { isLineGap, isSuspectGap, lineGapSize, scanGaps, type GapRow } from "@/l
 import { afKey, findAfOdds, loadAfDay } from "@/lib/providers/apiFootball";
 import { loadOpDay, needsOpSync, opKey, syncOddsPapi } from "@/lib/providers/oddsPapi";
 import { inBackground } from "@/lib/background";
-import { shareOddsGaps } from "@/lib/tgGap";
+import { gapDaySummary, loadAllGaps, recordAllGaps, shareOddsGaps } from "@/lib/tgGap";
+import { trDate } from "@/lib/tracking";
 
 export const dynamic = "force-dynamic";
 
@@ -77,6 +78,13 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
     .filter((g) => g.rows.length);
   // açık varsa kanala paylaşımı da dene (bekleme süresi ve şartlar tgGap'te)
   if (all.length) inBackground(() => shareOddsGaps(analyses).catch(() => null));
+  if (all.length) inBackground(() => recordAllGaps(analyses).catch(() => 0));
+  // Tüm açıkların karnesi (paylaşılmayanlar dahil)
+  const allGaps = await loadAllGaps().catch(() => []);
+  const today = trDate(Date.now()),
+    yday = trDate(Date.now() - 86400_000);
+  const kt = gapDaySummary(allGaps, today),
+    ky = gapDaySummary(allGaps, yday);
   const lineCount = all.reduce((n, g) => n + g.rows.filter(isLineGap).length, 0);
   // Açık yoksa: iddaa'nın yurt dışına en yakın (en az marjlı) verdiği seçenekler
   const nearest = matches.length
@@ -99,6 +107,28 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
         <h1>Oran açığı</h1>
         <span className="muted small">{withForeign} maçta yurt dışı oranı var</span>
       </div>
+      {(kt.found > 0 || ky.found > 0) && (
+        <div className="card pad gp-sum">
+          {(
+            [
+              ["Bugün", kt],
+              ["Dün", ky],
+            ] as const
+          ).map(([lab, k]) => (
+            <div key={lab} className="learn-row">
+              <span>
+                <b>{lab}</b> · {k.found} açık bulundu{k.found > k.decided ? ` · ${k.found - k.decided} sonuç bekliyor` : ""}
+              </span>
+              <b className={k.decided ? (k.won / k.decided >= 0.5 ? "pos" : "neg") : "muted"}>
+                {k.decided ? `${k.won}/${k.decided} tuttu · %${Math.round((k.won / k.decided) * 100)}` : "—"}
+              </b>
+            </div>
+          ))}
+          <p className="muted small" style={{ margin: "6px 0 0" }}>
+            Kanalda paylaşılsın paylaşılmasın, sistemin bulduğu her artı açık ilk görüldüğü andaki oranla kaydedilir; maç bitince sonuçlanır.
+          </p>
+        </div>
+      )}
       <p className="muted small rule-note">
         iddaa&apos;nın oranı ya da çizgisi ile yurt dışı bahis şirketlerinin (Pinnacle, Betfair, Bet365… marjı atılmış) beklentisi arasındaki fark.{" "}
         <b>Açık</b> = iddaa oranı × yurt dışı ihtimali − 1; artıysa iddaa yurt dışının adil oranından yüksek veriyor. <b>📏 Çizgi açığı</b>: iddaa aynı

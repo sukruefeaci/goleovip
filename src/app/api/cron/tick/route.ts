@@ -13,7 +13,7 @@ import { afKey, syncDay } from "@/lib/providers/apiFootball";
 import { opKey, syncOddsPapi } from "@/lib/providers/oddsPapi";
 import { postPrematchResults, sharePrematchPicks } from "@/lib/tgPre";
 import { recordDonus, settleDonus } from "@/lib/donus";
-import { postGapResults, shareOddsGaps } from "@/lib/tgGap";
+import { postGapResults, recordAllGaps, settleAllGaps, shareOddsGaps } from "@/lib/tgGap";
 
 /**
  * Otomatik zamanlayıcı (ör. cron-job.org her 5 dk): kimse siteye bakmasa da
@@ -87,6 +87,7 @@ async function run(): Promise<Record<string, unknown>> {
   if (opKey()) await step("oddspapi", async () => syncOddsPapi((await loadAnalyses()).analyses, Date.now()), log);
   await step("telegram_oran_acigi", async () => shareOddsGaps((await loadAnalyses()).analyses, Date.now()), log);
   await step("telegram_oran_acigi_sonuc", async () => postGapResults(Date.now()), log);
+  await step("oran_acigi_kayit", async () => ({ yeni: await recordAllGaps((await loadAnalyses()).analyses, Date.now()), sonuc: (await settleAllGaps(Date.now(), 8000)).filter((p) => typeof p.won === "boolean").length }), log);
   await save();
   // 2) biten maçları sonuçlandır
   await step("sonuclar", async () => {

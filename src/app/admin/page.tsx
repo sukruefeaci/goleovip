@@ -240,9 +240,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           kontrol et, sonra kanalda paylaş.
         </p>
         <div className="daytabs sk-tabs" role="tablist">
-          {(["canli", "mac", "acik"] as StatsKind[]).map((k) => (
+          {(["canli", "mac", "acik", "aciktum"] as StatsKind[]).map((k) => (
             <a key={k} href={`/admin?d=${scope}&t=${k}`} className={k === kind ? "on" : ""} role="tab" aria-selected={k === kind}>
-              {k === "canli" ? "🔴" : k === "mac" ? "⚽" : "🔍"} {KIND_LABEL[k]}
+              {k === "canli" ? "🔴" : k === "mac" ? "⚽" : k === "acik" ? "🔍" : "📋"} {KIND_LABEL[k]}
             </a>
           ))}
         </div>
@@ -304,7 +304,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   <div key={r.id + r.at} className="learn-row">
                     <b className={r.won === true ? "pos" : r.won === false ? "neg" : "muted"}>{r.won === true ? "✓" : r.won === false ? "✗" : "…"}</b>
                     <span className="small">
-                      {r.home} – {r.away} · {kind === "acik" ? `açık ${r.minute}` : kind === "mac" ? "maç önü" : `${r.minute} ${r.hg}-${r.ag}`}
+                      {r.home} – {r.away} · {kind === "acik" || kind === "aciktum" ? `açık ${r.minute}` : kind === "mac" ? "maç önü" : `${r.minute} ${r.hg}-${r.ag}`}
                     </span>
                     <span className="small">
                       <b>{r.label}</b> @ {r.odd ? r.odd.toFixed(2) : "oransız"}

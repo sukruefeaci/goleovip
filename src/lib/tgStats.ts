@@ -1,7 +1,7 @@
 import { C, div, isTelegramEnabled, loadFonts, loadShared, sendPhoto, SHARED_KEY, telegramConfig, telegramSettings, type SharedPick } from "./telegram";
 import { getStore, setJSON } from "./auth/store";
 import { loadPreShared, preSharedWithResults } from "./tgPre";
-import { loadGapShared, settleGapShared, type GapShared } from "./tgGap";
+import { loadAllGaps, loadGapShared, settleAllGaps, settleGapShared, type GapShared } from "./tgGap";
 import { loadLiveDay, settleLive } from "./liveTracking";
 import { dayPnl, type DayPnl } from "./pnl";
 
@@ -22,9 +22,9 @@ export interface StatsRow extends SharedPick {
   fag?: number;
 }
 
-export type StatsKind = "canli" | "mac" | "acik";
-export const KIND_LABEL: Record<StatsKind, string> = { canli: "Canlı", mac: "Maç önü", acik: "Oran açığı" };
-export const parseKind = (t: unknown): StatsKind => (t === "mac" ? "mac" : t === "acik" ? "acik" : "canli");
+export type StatsKind = "canli" | "mac" | "acik" | "aciktum";
+export const KIND_LABEL: Record<StatsKind, string> = { canli: "Canlı", mac: "Maç önü", acik: "Oran açığı", aciktum: "Tüm açıklar" };
+export const parseKind = (t: unknown): StatsKind => (t === "mac" ? "mac" : t === "acik" ? "acik" : t === "aciktum" ? "aciktum" : "canli");
 
 export interface SharedStats {
   scope: StatsScope;
@@ -39,6 +39,7 @@ export interface SharedStats {
 export async function sharedStats(scope: StatsScope, now = Date.now(), kind: StatsKind = "canli"): Promise<SharedStats> {
   if (kind === "mac") return preStats(scope, now);
   if (kind === "acik") return gapStats(scope, now);
+  if (kind === "aciktum") return gapStats(scope, now, true);
   const today = trDay(now);
   const yesterday = trDay(now - 86400_000);
   const week = trDay(now - 6 * 86400_000);
@@ -109,13 +110,13 @@ async function preStats(scope: StatsScope, now: number): Promise<SharedStats> {
 }
 
 /** Oran açığı paylaşımlarının karnesi */
-async function gapStats(scope: StatsScope, now: number): Promise<SharedStats> {
+async function gapStats(scope: StatsScope, now: number, all = false): Promise<SharedStats> {
   const today = trDay(now),
     yesterday = trDay(now - 86400_000),
     week = trDay(now - 6 * 86400_000);
-  const all = await settleGapShared(now, 6000).catch(() => loadGapShared());
+  const allRows = all ? await settleAllGaps(now, 6000).catch(() => loadAllGaps()) : await settleGapShared(now, 6000).catch(() => loadGapShared());
   const dayOf = (p: GapShared) => trDay(Date.parse(p.kickoff));
-  const picked = all.filter((p) => {
+  const picked = allRows.filter((p) => {
     const d = dayOf(p);
     return scope === "bugun" ? d === today || trDay(Date.parse(p.at)) === today : scope === "dun" ? d === yesterday : scope === "7gun" ? d >= week : true;
   });
@@ -143,7 +144,7 @@ async function gapStats(scope: StatsScope, now: number): Promise<SharedStats> {
   const dates = rows.map((r) => r.date).sort();
   return {
     scope,
-    kind: "acik",
+    kind: all ? "aciktum" : "acik",
     rows,
     pnl: dayPnl(rows.map((r) => ({ odd: r.odd, won: r.won }))),
     avgWinOdd: wins.length ? wins.reduce((s, r) => s + r.odd, 0) / wins.length : null,
@@ -204,7 +205,7 @@ export function statsCard(st: SharedStats) {
         div({ fontSize: 38, fontWeight: 700, marginLeft: 16 }, "goleo"),
         div({ fontSize: 24, fontWeight: 700, background: C.gold, color: "#1a1240", borderRadius: 10, padding: "4px 12px", marginLeft: 10 }, "VIP"),
       ),
-      div({ fontSize: 28, fontWeight: 700, color: C.muted }, st.kind === "mac" ? "MAÇ ÖNÜ TAHMİN KARNESİ" : st.kind === "acik" ? "ORAN AÇIĞI KARNESİ" : "CANLI TAHMİN KARNESİ"),
+      div({ fontSize: 28, fontWeight: 700, color: C.muted }, st.kind === "mac" ? "MAÇ ÖNÜ TAHMİN KARNESİ" : st.kind === "acik" || st.kind === "aciktum" ? "ORAN AÇIĞI KARNESİ" : "CANLI TAHMİN KARNESİ"),
     ),
     div({ fontSize: 46, fontWeight: 700, marginTop: 30 }, SCOPE_LABEL[st.scope]),
     div({ fontSize: 26, color: C.muted, marginTop: 4 }, period ? `${period} · kanalda paylaşılan tahminler` : "kanalda paylaşılan tahminler"),
@@ -239,7 +240,7 @@ export function statsCaption(st: SharedStats): string {
   const p = st.pnl;
   const rate = p.settled ? Math.round((p.hits / p.settled) * 100) : 0;
   return [
-    `📊 <b>${st.kind === "mac" ? "Maç önü tahmin" : st.kind === "acik" ? "Oran açığı" : "Canlı tahmin"} karnesi · ${SCOPE_LABEL[st.scope]}</b>`,
+    `📊 <b>${st.kind === "mac" ? "Maç önü tahmin" : st.kind === "acik" || st.kind === "aciktum" ? "Oran açığı" : "Canlı tahmin"} karnesi · ${SCOPE_LABEL[st.scope]}</b>`,
     p.settled ? `✅ ${p.hits}/${p.settled} tuttu (%${rate})` : "Henüz sonuçlanan paylaşım yok.",
     st.avgWinOdd ? `Tutanların ortalama oranı: <b>${st.avgWinOdd.toFixed(2)}</b>` : "",
     ``,
