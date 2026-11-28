@@ -17,7 +17,28 @@ const MONTH_BUDGET = 240;
 const DAY_BUDGET = 8;
 const FX_REFRESH_MS = 12 * 3600_000;
 const ODDS_REFRESH_MS = 20 * 3600_000;
-const BOOKMAKER = "pinnacle";
+/** Tercih sırası: plana göre hangisi açıksa o kullanılır (ücretli planlarda Pinnacle "pinnacle+30" adıyla gelir) */
+const BOOK_PREF = ["pinnacle", "pinnacle+30", "betfair-ex", "bet365"];
+const BOOK_LABEL: Record<string, string> = { pinnacle: "Pinnacle", "pinnacle+30": "Pinnacle", "betfair-ex": "Betfair Borsası", bet365: "Bet365" };
+const BOOK_KEY = "op:book";
+
+/** Planın izin verdiği en iyi şirket: /v4/account (kotadan yemez), günde bir kontrol */
+async function pickBookmaker(): Promise<string> {
+  const cached = await getJSON<{ at: string; book: string }>(BOOK_KEY).catch(() => null);
+  if (cached && Date.now() - Date.parse(cached.at) < 24 * 3600_000) return cached.book;
+  let book = "pinnacle";
+  try {
+    const res = await fetch(`${BASE}/account?apiKey=${encodeURIComponent(opKey()!)}`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+    const j = (await res.json()) as { subscriptions?: { is_active?: boolean; bookmakers?: Record<string, unknown> }[] };
+    const sub = j.subscriptions?.find((s) => s.is_active) ?? j.subscriptions?.[0];
+    const avail = Object.keys(sub?.bookmakers ?? {});
+    book = BOOK_PREF.find((b) => avail.includes(b)) ?? avail[0] ?? "pinnacle";
+  } catch {
+    /* hesap okunamazsa varsayılan */
+  }
+  await setJSON(BOOK_KEY, { at: new Date().toISOString(), book }).catch(() => {});
+  return book;
+}
 
 export const opKey = () => process.env.ODDSPAPI_KEY?.trim() || null;
 
@@ -96,7 +117,7 @@ export function toAfOdds(fx: RawOddsFixture): AfOdds | null {
         const lines: Lines = (out[kind] ??= {});
         lines[line.toFixed(1)] = prices as [number, number];
       } else continue;
-      out.books[kind as keyof AfOdds["books"]] = book === "pinnacle" ? "Pinnacle" : book;
+      out.books[kind as keyof AfOdds["books"]] = BOOK_LABEL[book] ?? book;
     }
     break; // tek şirket istendi
   }
@@ -199,10 +220,11 @@ async function syncInner(analyses: Analysis[], now: number, maxCalls: number) {
     .sort((x, y) => y[1] - x[1])
     .map(([tid]) => tid);
   let fetched = 0;
+  const book = due.length ? await pickBookmaker() : "pinnacle";
   for (let i = 0; i < maxCalls && due.length; i++) {
     const batch = due.splice(0, 5);
     if (i > 0) await new Promise((r) => setTimeout(r, 1100)); // uç nokta sınırı: 1 sn
-    const raw = await opGet<RawOddsFixture[] | RawOddsFixture>(`/odds-by-tournaments?tournamentIds=${batch.join(",")}&bookmaker=${BOOKMAKER}`);
+    const raw = await opGet<RawOddsFixture[] | RawOddsFixture>(`/odds-by-tournaments?tournamentIds=${batch.join(",")}&bookmaker=${encodeURIComponent(book)}`);
     if (!raw) break;
     requests++;
     for (const fx of Array.isArray(raw) ? raw : [raw]) {
