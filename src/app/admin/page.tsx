@@ -4,7 +4,7 @@ import { getStore } from "@/lib/auth/store";
 import { isTelegramEnabled, telegramConfig, telegramSettings } from "@/lib/telegram";
 import { KIND_LABEL, parseKind, SCOPE_LABEL, sharedStats, type StatsKind, type StatsScope } from "@/lib/tgStats";
 import { gapLastResult } from "@/lib/tgGap";
-import { sendGapResultsNow, toggleChannel, saveGapSettings, savePreSettings, saveSettings, sendPreResultsNow, sendResultsNow, shareStats, toggleTelegram } from "./actions";
+import { clearChannelNow, sendGapResultsNow, toggleChannel, saveGapSettings, savePreSettings, saveSettings, sendPreResultsNow, sendResultsNow, shareStats, toggleTelegram } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -75,6 +75,17 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               </form>
             );
           })}
+          <form action={clearChannelNow} className="ch-clear">
+            <label className="adm-check">
+              <input name="confirm" type="checkbox" />
+              <span>Kanaldaki tüm gönderileri silmek istediğimi onaylıyorum (geri alınamaz)</span>
+            </label>
+            <button className="btn danger block">🧹 Kanalı temizle</button>
+            <p className="muted small" style={{ marginBottom: 0 }}>
+              Bot, kanaldaki son 48 saatlik tüm gönderileri siler. Telegram 48 saatten eski mesajların bot tarafından silinmesine izin vermez; onları Telegram
+              uygulamasından elle silebilirsin. Botun kanalda &quot;Mesajları sil&quot; yetkisi olmalı.
+            </p>
+          </form>
         </section>
       )}
 

@@ -769,3 +769,4 @@ details.rest .oa-list, details.rest .match-list, details.rest .lc-list { opacity
 /* Admin: kanal paylaşımları */
 .ch-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .ch-row .btn { padding: 8px 18px; min-width: 84px; }
+.ch-clear { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }

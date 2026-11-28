@@ -223,7 +223,8 @@ export async function sendPhoto(token: string, chat: string, png: Buffer, captio
   form.append("photo", new Blob([new Uint8Array(png)], { type: "image/png" }), "goleo-canli.png");
   try {
     const res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: "POST", body: form, signal: AbortSignal.timeout(8000) });
-    const j = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string };
+    const j = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string; result?: { message_id?: number } };
+    if (j.ok && j.result?.message_id) await rememberMessage(j.result.message_id).catch(() => {});
     return j.ok ? { ok: true } : { ok: false, error: j.description ?? `HTTP ${res.status}` };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
@@ -434,4 +435,46 @@ export async function liveSharedSet(ids: string[]): Promise<Set<string>> {
   if (!store || !ids.length) return out;
   await Promise.all(ids.map(async (id) => ((await store.get(`tg:${id}`).catch(() => null)) ? out.add(id) : null)));
   return out;
+}
+
+/* ------------------------------------------------------------ kanalı temizleme */
+
+const MSG_KEY = "tg:msgids:v1";
+/** Kanala gönderilen mesaj numaraları (temizleme için) */
+async function rememberMessage(id: number) {
+  const list = (await getJSON<number[]>(MSG_KEY).catch(() => null)) ?? [];
+  list.push(id);
+  await setJSON(MSG_KEY, list.slice(-3000));
+}
+
+/**
+ * Kanaldaki mesajları siler. Bot kanal geçmişini okuyamaz; kanal mesaj numaraları sıralı olduğu için
+ * kısa bir işaret mesajı gönderip en son numarayı öğrenir, 1'den o numaraya kadar 100'erli gruplar halinde silmeyi dener.
+ * Telegram kuralı: bot yalnız son 48 saatteki mesajları silebilir (daha eskiler kanalda kalır).
+ */
+export async function clearChannel(): Promise<{ ok: boolean; tried?: number; error?: string }> {
+  const cfg = telegramConfig();
+  if (!cfg) return { ok: false, error: "Telegram ayarlı değil" };
+  const api = (m: string, body: Record<string, unknown>) =>
+    fetch(`https://api.telegram.org/bot${cfg.token}/${m}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10000),
+    }).then((r) => r.json() as Promise<{ ok?: boolean; description?: string; result?: { message_id?: number } }>);
+  try {
+    const probe = await api("sendMessage", { chat_id: cfg.chat, text: "🧹", disable_notification: true });
+    if (!probe.ok || !probe.result?.message_id) return { ok: false, error: probe.description ?? "işaret mesajı gönderilemedi" };
+    const last = probe.result.message_id;
+    let failed = 0;
+    for (let hi = last; hi >= 1; hi -= 100) {
+      const ids = Array.from({ length: Math.min(100, hi) }, (_, i) => hi - i);
+      const r = await api("deleteMessages", { chat_id: cfg.chat, message_ids: ids }).catch(() => ({ ok: false }) as { ok?: boolean });
+      if (!r.ok) failed++;
+    }
+    await setJSON(MSG_KEY, []).catch(() => {});
+    return { ok: true, tried: last, error: failed ? `${failed} grup silinemedi` : undefined };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
 }

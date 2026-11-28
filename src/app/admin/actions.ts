@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth/current";
 import { isAdmin } from "@/lib/admin";
-import { saveTelegramSettings, setTelegramEnabled, telegramSettings } from "@/lib/telegram";
+import { clearChannel, saveTelegramSettings, setTelegramEnabled, telegramSettings } from "@/lib/telegram";
 import { postPrematchResults } from "@/lib/tgPre";
 import { parseKind, postSharedResults, SCOPE_LABEL, shareStatsToChannel, type StatsScope } from "@/lib/tgStats";
 import { postGapResults } from "@/lib/tgGap";
@@ -130,4 +130,15 @@ export async function toggleChannel(formData: FormData) {
   else back("Geçersiz seçim.", false);
   if (on) await setTelegramEnabled(true);
   back(`${label} paylaşımı ${on ? "açıldı" : "kapatıldı"}.`);
+}
+
+/** Kanaldaki gönderileri sil (onay kutusu işaretli olmalı) */
+export async function clearChannelNow(formData: FormData) {
+  await requireAdmin();
+  if (formData.get("confirm") !== "on") back("Silmek için önce onay kutusunu işaretle.", false);
+  const r = await clearChannel();
+  if (!r.ok) back(`Kanal temizlenemedi: ${r.error}`, false);
+  back(
+    `Kanal temizlendi (son ${r.tried} mesaj numarası tarandı). Telegram kuralı gereği bot yalnız son 48 saatteki mesajları silebilir; daha eski olanlar kanalda kalmış olabilir.`,
+  );
 }
