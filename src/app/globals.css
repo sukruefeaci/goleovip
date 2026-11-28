@@ -775,3 +775,4 @@ details.rest .oa-list, details.rest .match-list, details.rest .lc-list { opacity
 .gp-share { margin-top: 8px; }
 .gp-share .btn { padding: 8px 16px; font-size: 14px; }
 .gp-shared { margin-top: 8px; color: var(--good); font-weight: 700; }
+.dn-share { margin-bottom: 14px; }

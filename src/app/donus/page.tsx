@@ -5,6 +5,11 @@ import { kickoffParts } from "@/lib/format";
 import { getStore } from "@/lib/auth/store";
 import { trDate } from "@/lib/tracking";
 import AutoRefresh from "@/components/AutoRefresh";
+import { currentUser } from "@/lib/auth/current";
+import { isAdmin } from "@/lib/admin";
+import { telegramConfig } from "@/lib/telegram";
+import { donusShared } from "@/lib/tgDonus";
+import { shareDonusToChannel } from "./actions";
 import {
   donusLearn,
   donusTotals,
@@ -84,8 +89,10 @@ function Stat({ title, t }: { title: string; t: DonusTally }) {
   );
 }
 
-export default async function DonusPage({ searchParams }: { searchParams: Promise<{ gun?: string }> }) {
-  const { gun } = await searchParams;
+export default async function DonusPage({ searchParams }: { searchParams: Promise<{ gun?: string; tg?: string }> }) {
+  const { gun, tg } = await searchParams;
+  const admin = isAdmin(await currentUser()) && !!telegramConfig();
+  const alreadyShared = admin ? await donusShared().catch(() => false) : false;
   const day: DayKey = gun && gun in DAYS ? (gun as DayKey) : "bugun";
   const now = Date.now();
   const tracking = !!getStore();
@@ -120,6 +127,15 @@ export default async function DonusPage({ searchParams }: { searchParams: Promis
         <h1>🔄 Dönüş</h1>
         <AutoRefresh seconds={60} />
       </div>
+      {tg && <div className={`notice ${tg.startsWith("ok") ? "subtle" : ""}`}>{tg.startsWith("ok") ? `✓ "Dönüş Bekliyoruz" görseli kanalda paylaşıldı (${tg.split(":")[1]} maç).` : `⚠ ${tg}`}</div>}
+      {admin && (
+        <form action={shareDonusToChannel} className="dn-share">
+          <button className="btn primary block" disabled={alreadyShared}>
+            {alreadyShared ? "✓ Bugünün dönüş listesi kanalda paylaşıldı" : "📤 \"Dönüş Bekliyoruz\" görselini kanalda paylaş"}
+          </button>
+          <p className="muted small" style={{ margin: "6px 0 0" }}>Bugünün başlamamış tüm dönüş tahminleri tek görselde kanala gider (günde bir kez).</p>
+        </form>
+      )}
 
       <Stat title="Bugün" t={tally(todayPicks)} />
       {ydStored.length > 0 && <Stat title="Dün" t={tally(ydStored)} />}
