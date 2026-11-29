@@ -9,6 +9,7 @@ import { computeOddsPicks } from "@/lib/oddsPicks";
 import { getCalibration } from "@/lib/calibration";
 import { getStore, setJSON } from "@/lib/auth/store";
 import { postSharedResults } from "@/lib/tgStats";
+import { telegramSettings } from "@/lib/telegram";
 import { afKey, syncDay } from "@/lib/providers/apiFootball";
 import { opKey, syncOddsPapi } from "@/lib/providers/oddsPapi";
 import { postPrematchResults, sharePrematchPicks } from "@/lib/tgPre";
@@ -64,8 +65,21 @@ export async function GET(req: Request) {
   return NextResponse.json(await run());
 }
 
+/**
+ * Kaynak tasarrufu (Vercel ücretsiz plan limitleri): zamanlayıcı sık çağırsa bile ağır işler kendi aralığında çalışır.
+ * gate(ad, dk): bu iş son dk dakika içinde çalıştıysa atla.
+ */
+async function gate(name: string, minutes: number): Promise<boolean> {
+  const store = getStore();
+  if (!store) return false;
+  return (await store.incr(`cron:gate:${name}`, minutes * 60).catch(() => 2)) === 1;
+}
+
 async function run(): Promise<Record<string, unknown>> {
   const now = Date.now();
+  const tg = await telegramSettings().catch(() => null);
+  const liveOn = !!tg?.liveEnabled;
+  const preOn = !!tg?.pre.enabled;
   const deadline = now + 55_000; // Vercel en fazla 60 sn çalıştırır
   const left = () => deadline - Date.now();
   const today = trDate(now),
@@ -76,40 +90,43 @@ async function run(): Promise<Record<string, unknown>> {
 
   // 1) analizler ve canlı tarama (birbirinden bağımsız: paralel)
   await Promise.all([
-    step("analizler", async () => (await refreshAnalyses()).analyses.length, log),
-    step("canli", async () => {
-      const l = await refreshLiveNow();
-      return { oynanan: l.total, oneri: l.items.reduce((n, i) => n + i.recs.length, 0), uclu: l.consensus.length };
-    }, log),
+    (await gate("analizler", 20)) ? step("analizler", async () => (await refreshAnalyses()).analyses.length, log) : (log.analizler = "atlandı (20 dk aralık)"),
+    // canlı tarama yalnız canlı paylaşım açıkken (en ağır iş)
+    liveOn && (await gate("canli", 5))
+      ? step("canli", async () => {
+          const l = await refreshLiveNow();
+          return { oynanan: l.total, oneri: l.items.reduce((n, i) => n + i.recs.length, 0), uclu: l.consensus.length };
+        }, log)
+      : (log.canli = liveOn ? "atlandı (5 dk aralık)" : "kapalı (canlı paylaşım kapalı)"),
   ]);
   await save();
   // 1b) yurt dışı oranlar: OddsPapi (Pinnacle), kısa sürer, kota korumalı
   if (opKey()) await step("oddspapi", async () => syncOddsPapi((await loadAnalyses()).analyses, Date.now()), log);
   await step("telegram_oran_acigi", async () => shareOddsGaps((await loadAnalyses()).analyses, Date.now()), log);
-  await step("telegram_oran_acigi_sonuc", async () => postGapResults(Date.now()), log);
-  await step("oran_acigi_kayit", async () => ({ yeni: await recordAllGaps((await loadAnalyses()).analyses, Date.now()), sonuc: (await settleAllGaps(Date.now(), 8000)).filter((p) => typeof p.won === "boolean").length }), log);
+  if (await gate("acik_sonuc", 10)) await step("telegram_oran_acigi_sonuc", async () => postGapResults(Date.now()), log);
+  if (await gate("acik_kayit", 20)) await step("oran_acigi_kayit", async () => ({ yeni: await recordAllGaps((await loadAnalyses()).analyses, Date.now()), sonuc: (await settleAllGaps(Date.now(), 8000)).filter((p) => typeof p.won === "boolean").length }), log);
   await save();
   // 2) biten maçları sonuçlandır
-  await step("sonuclar", async () => {
+  if (await gate("sonuclar", 15)) await step("sonuclar", async () => {
     const b = Math.max(3000, Math.min(10000, left() - 30000));
     const [mb, md, cb, cd, ub, ud] = await Promise.all([
       settleDay(today, now, b),
       settleDay(yesterday, now, b),
-      settleLive(today, now, b),
-      settleLive(yesterday, now, b),
-      settleConsensus(today, now, b),
-      settleConsensus(yesterday, now, b),
+      liveOn ? settleLive(today, now, b) : 0,
+      liveOn ? settleLive(yesterday, now, b) : 0,
+      liveOn ? settleConsensus(today, now, b) : 0,
+      liveOn ? settleConsensus(yesterday, now, b) : 0,
     ]);
     return { mac_oncesi: mb + md, canli: cb + cd, uclu: ub + ud };
   }, log);
-  await step("donus", async () => {
+  if (await gate("donus", 30)) await step("donus", async () => {
     const s = (await settleDonus(today)) + (await settleDonus(yesterday));
     return { sonuc: s, kayit: await recordDonus((await loadAnalyses()).analyses, Date.now()) };
   }, log);
   await save();
   // 3) Telegram: paylaşılan tahminlerin sonuçları ve maç önü paylaşımı (öncelikli)
-  await step("telegram_sonuc", async () => postSharedResults(Date.now(), Math.max(5000, Math.min(15000, left() - 15000))), log);
-  await step("telegram_mac_onu", async () => {
+  if (liveOn) await step("telegram_sonuc", async () => postSharedResults(Date.now(), Math.max(5000, Math.min(15000, left() - 15000))), log);
+  if (preOn) await step("telegram_mac_onu", async () => {
     const { analyses } = await loadAnalyses();
     return { paylasim: await sharePrematchPicks(analyses, Date.now()), sonuc: await postPrematchResults(Date.now()) };
   }, log);
@@ -124,7 +141,7 @@ async function run(): Promise<Record<string, unknown>> {
   }, log);
   await save();
   // 5) Oranlar tercihleri (geçmiş arşivi soğuk sunucuda uzun sürebilir: kalan süre kadar beklenir)
-  await step("oranlar", async () => {
+  if (await gate("oranlar", 120)) await step("oranlar", async () => {
     if (left() < 8000) return "süre kalmadı (sonraki çalışmada)";
     const { rows, loading } = await computeOddsPicks(Math.max(2000, left() - 6000));
     if (loading) return "arşiv yükleniyor";
