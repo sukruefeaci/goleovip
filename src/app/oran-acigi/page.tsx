@@ -215,6 +215,17 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
                         ))}
                       </div>
                       {p.maxGap !== undefined && p.maxGap > p.gap + 0.001 && <div className="small muted">En yüksek görülen açık +%{(p.maxGap * 100).toFixed(1)}</div>}
+                      {admin && st === "wait" &&
+                        (sharedSet.has(`${p.id}|${p.key}`) ? (
+                          <div className="gp-shared small">✓ Kanalda paylaşıldı · sonucu otomatik gönderilecek</div>
+                        ) : (
+                          <form action={shareGapToChannel} className="gp-share">
+                            <input type="hidden" name="id" value={p.id} />
+                            <input type="hidden" name="key" value={p.key} />
+                            <input type="hidden" name="back" value={back} />
+                            <button className="btn small-btn">📤 Kanalda paylaş</button>
+                          </form>
+                        ))}
                     </div>
                   );
                 })}

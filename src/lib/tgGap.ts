@@ -60,7 +60,31 @@ function box(label: string, value: string, color: string = C.text) {
   );
 }
 
-export function gapCard(g: GapMatch, r: GapRow) {
+/** Kartta gösterilecek oran geçmişi (tüm açıklar kaydından) */
+export interface GapHist {
+  open?: { odd: number; fair: number; gap: number; at: string } | null;
+  found?: { odd: number; fair: number; gap: number; at: string };
+}
+const hm = (iso: string) => new Date(iso).toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" });
+
+function histTable(r: GapRow, h: GapHist) {
+  const cols: { t: string; sub: string; v: { odd: number; fair: number; gap: number } | null | undefined }[] = [
+    { t: "AÇILIŞ", sub: h.open ? hm(h.open.at) : "—", v: h.open },
+    { t: "BULUNDUĞUNDA", sub: h.found ? hm(h.found.at) : "—", v: h.found },
+    { t: "ŞİMDİ", sub: hm(new Date().toISOString()), v: { odd: r.odd, fair: r.fairOdd, gap: r.gap } },
+  ];
+  const cell = (txt: string, color: string = C.text, bold = true) => div({ flex: 1, justifyContent: "center", fontSize: 34, fontWeight: bold ? 700 : 400, color }, txt);
+  const lab = (txt: string) => div({ width: 250, fontSize: 24, color: C.muted }, txt);
+  return div(
+    { flexDirection: "column", marginTop: 22, padding: "18px 24px", borderRadius: 22, background: C.card, border: `2px solid ${C.line}` },
+    div({ alignItems: "center" }, lab(""), ...cols.map((c) => div({ flex: 1, flexDirection: "column", alignItems: "center" }, div({ fontSize: 22, fontWeight: 700, color: C.muted, letterSpacing: 1 }, c.t), div({ fontSize: 20, color: C.muted }, c.sub)))),
+    div({ alignItems: "center", marginTop: 10 }, lab("iddaa"), ...cols.map((c) => cell(c.v ? c.v.odd.toFixed(2) : "—", C.gold))),
+    div({ alignItems: "center", marginTop: 6 }, lab(`${r.book ?? "Yurt dışı"} adil`), ...cols.map((c) => cell(c.v ? c.v.fair.toFixed(2) : "—", C.text, false))),
+    div({ alignItems: "center", marginTop: 6 }, lab("Açık"), ...cols.map((c) => cell(c.v ? sign(c.v.gap) : "—", c.v ? (c.v.gap >= 0 ? C.good : "#ff5d6c") : C.muted))),
+  );
+}
+
+export function gapCard(g: GapMatch, r: GapRow, hist?: GapHist) {
   const a = g.a;
   const time = new Date(a.match.kickoff).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" });
   const lineTxt =
@@ -81,7 +105,7 @@ export function gapCard(g: GapMatch, r: GapRow) {
       ),
       div({ fontSize: 28, fontWeight: 700, color: C.muted }, time),
     ),
-    div({ fontSize: 58, fontWeight: 700, color: C.good, marginTop: 30 }, "ORAN AÇIĞI YAKALANDI"),
+    div({ fontSize: 58, fontWeight: 700, color: r.gap >= 0 ? C.good : C.gold, marginTop: 30 }, r.gap >= 0 ? "ORAN AÇIĞI YAKALANDI" : "ORAN AÇIĞI KAPANDI"),
     div({ fontSize: 28, color: C.muted, marginTop: 14 }, a.match.league),
     div(
       { alignItems: "center", justifyContent: "space-between", marginTop: 10 },
@@ -90,16 +114,18 @@ export function gapCard(g: GapMatch, r: GapRow) {
       div({ fontSize: 48, fontWeight: 700, flex: 1, justifyContent: "flex-end", textAlign: "right" }, a.match.away.name),
     ),
     div(
-      { flexDirection: "column", marginTop: 26, padding: "24px 32px", borderRadius: 26, background: "rgba(34,196,147,0.12)", border: `3px solid ${C.good}` },
+      { flexDirection: "column", marginTop: 26, padding: "24px 32px", borderRadius: 26, background: r.gap >= 0 ? "rgba(34,196,147,0.12)" : "rgba(245,197,66,0.10)", border: `3px solid ${r.gap >= 0 ? C.good : C.gold}` },
       div({ fontSize: 28, color: C.muted }, r.market),
       div({ fontSize: 58, fontWeight: 700, marginTop: 4 }, r.selection),
     ),
-    div(
-      { marginTop: 24, justifyContent: "space-between" },
-      box("iddaa oranı", r.odd.toFixed(2), C.gold),
-      box(`${r.book ?? "Yurt dışı"} adil oranı`, r.fairOdd.toFixed(2)),
-      box("Açık", sign(r.gap), r.gap >= 0 ? C.good : "#ff5d6c"),
-    ),
+    hist
+      ? histTable(r, hist)
+      : div(
+          { marginTop: 24, justifyContent: "space-between" },
+          box("iddaa oranı", r.odd.toFixed(2), C.gold),
+          box(`${r.book ?? "Yurt dışı"} adil oranı`, r.fairOdd.toFixed(2)),
+          box("Açık", sign(r.gap), r.gap >= 0 ? C.good : "#ff5d6c"),
+        ),
     div(
       { marginTop: 20, fontSize: 27, color: C.text, flexDirection: "column" },
       div({}, `Oran nerede: ${IDDAA_WHERE}`),
@@ -115,15 +141,15 @@ export function gapCard(g: GapMatch, r: GapRow) {
   );
 }
 
-export async function renderGapImage(g: GapMatch, r: GapRow): Promise<Buffer> {
+export async function renderGapImage(g: GapMatch, r: GapRow, hist?: GapHist): Promise<Buffer> {
   const { ImageResponse } = await import("next/og");
-  const res = new ImageResponse(gapCard(g, r), { width: 1200, height: 960, fonts: await loadFonts() });
+  const res = new ImageResponse(gapCard(g, r, hist), { width: 1200, height: hist ? 1000 : 960, fonts: await loadFonts() });
   return Buffer.from(await res.arrayBuffer());
 }
 
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-function gapCaption(g: GapMatch, r: GapRow): string {
+function gapCaption(g: GapMatch, r: GapRow, hist?: GapHist): string {
   const a = g.a;
   const time = new Date(a.match.kickoff).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
   return [
@@ -133,6 +159,8 @@ function gapCaption(g: GapMatch, r: GapRow): string {
     `🎯 <b>${esc(r.market)} · ${esc(r.selection)}</b> @ <b>${r.odd.toFixed(2)}</b>`,
     `🏷️ Oran: <b>iddaa</b> (Nesine, Misli, Bilyoner, Oley ve tüm iddaa sitelerinde aynı)`,
     `🌍 ${esc(r.book ?? g.reference)} adil oranı ${r.fairOdd.toFixed(2)} · Açık <b>${sign(r.gap)}</b>`,
+    hist?.open ? `📈 Açılış (${hm(hist.open.at)}): iddaa ${hist.open.odd.toFixed(2)} · adil ${hist.open.fair.toFixed(2)} · açık ${sign(hist.open.gap)}` : "",
+    hist?.found ? `🔎 Bulunduğunda (${hm(hist.found.at)}): iddaa ${hist.found.odd.toFixed(2)} · adil ${hist.found.fair.toFixed(2)} · açık ${sign(hist.found.gap)}` : "",
     `Yurt dışına göre tutma ihtimali %${Math.round(r.pForeign * 100)}`,
     isSuspectGap(r) ? `⚠️ Çok büyük açık: son dakika kadro/saha haberi ya da oran hatası olabilir, oynamadan önce kontrol et.` : "",
     isLineGap(r) && r.line ? `📏 Yurt dışı bu oranı ${fmtLine(r.line.equivLine!)} ${r.line.side}'te verirdi (${lineGapSize(r)} çizgi fark)` : "",
@@ -190,7 +218,7 @@ async function shareInner(analyses: Analysis[], now: number): Promise<number | s
   if ((await store.incr(LOCK_KEY, 50).catch(() => 2)) !== 1) return 0;
   const sk = sentKey(pick.g.a.match.id, pick.r.key);
   if (!(await store.setNX(sk, new Date(now).toISOString()).catch(() => false))) return 0;
-  const sent = await sendGap(pick.g, pick.r, now);
+  const sent = await sendGap(pick.g, pick.r, now, await histFor(pick.g.a.match.id, pick.r.key));
   if (!sent.ok) {
     await store.reset(sk).catch(() => {});
     return `hata: ${sent.error}`;
@@ -199,13 +227,20 @@ async function shareInner(analyses: Analysis[], now: number): Promise<number | s
   return 1;
 }
 
+/** Tüm açıklar kaydından bu tercihin açılış / bulunduğunda değerleri */
+async function histFor(id: string, key: string): Promise<GapHist | undefined> {
+  const p = (await loadAllGaps()).find((x) => x.id === id && x.key === key);
+  if (!p) return undefined;
+  return { open: p.open ?? undefined, found: { odd: p.odd, fair: p.fair, gap: p.gap, at: p.at } };
+}
+
 /** Kartı kanala gönderir ve paylaşım kaydına ekler (sonucu otomatik gönderilir) */
-async function sendGap(g: GapMatch, r: GapRow, now: number): Promise<{ ok: boolean; error?: string }> {
+async function sendGap(g: GapMatch, r: GapRow, now: number, hist?: GapHist): Promise<{ ok: boolean; error?: string }> {
   const cfg = telegramConfig();
   if (!cfg) return { ok: false, error: "Telegram ayarlı değil" };
   const pick = { g, r };
   try {
-    const res = await sendPhoto(cfg.token, cfg.chat, await renderGapImage(g, r), gapCaption(g, r));
+    const res = await sendPhoto(cfg.token, cfg.chat, await renderGapImage(g, r, hist), gapCaption(g, r, hist));
     if (!res.ok) return { ok: false, error: res.error ?? "gönderilemedi" };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
@@ -244,7 +279,7 @@ export async function shareGapNow(analyses: Analysis[], matchId: string, key: st
   if (!g || !r) return { ok: false, error: "Bu tercih için yurt dışı oranı bulunamadı" };
   const sk = sentKey(matchId, key);
   if (!(await store.setNX(sk, new Date(now).toISOString()).catch(() => false))) return { ok: false, error: "Bu tercih zaten paylaşıldı" };
-  const res = await sendGap(g, r, now);
+  const res = await sendGap(g, r, now, await histFor(matchId, key));
   if (!res.ok) await store.reset(sk).catch(() => {});
   return res;
 }
@@ -329,6 +364,12 @@ export async function recordAllGaps(analyses: Analysis[], now = Date.now()): Pro
   const list = await loadAllGaps();
   const iso = new Date(now).toISOString();
   let changed = false;
+  // 0) eski kayıtlarda açılış bulunduğu andan sonraysa düzelt (iddaa açılışı = bilinen en erken oran)
+  for (const p of list)
+    if (p.open && Date.parse(p.open.at) > Date.parse(p.at)) {
+      p.open = { ...p.open, odd: p.odd, gap: p.odd / p.open.fair - 1, at: p.at };
+      changed = true;
+    }
   // 1) kayıtlıların takibi (başlamamış maçlar)
   for (const p of list) {
     if (Date.parse(p.kickoff) <= now) continue;
@@ -381,7 +422,10 @@ export async function recordAllGaps(analyses: Analysis[], now = Date.now()): Pro
         const lines = Object.entries(io.l).map(([k, odd]) => ({ key: k, odd }));
         const aOpen = { ...a, match: { ...a.match, iddaa: lines, iddaaStat: undefined } }; // açılış satırlarının hepsi taranır
         const row = gapsFor(aOpen, pin.odds)?.rows.find((r) => r.key === p.key);
-        p.open = row ? { odd: row.odd, fair: row.fairOdd, gap: row.gap, at: io.at, pinAt: pin.at } : null;
+        // iddaa açılışı: bilinen en erken oran (açık, ilk kayıttan önce bulunduysa bulunduğu andaki oran)
+        const early = Date.parse(p.at) < Date.parse(io.at);
+        const odd = early ? p.odd : row?.odd ?? 0;
+        p.open = row ? { odd, fair: row.fairOdd, gap: odd / row.fairOdd - 1, at: early ? p.at : io.at, pinAt: pin.at } : null;
         changed = true;
       }
     } finally {
