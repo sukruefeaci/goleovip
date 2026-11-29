@@ -3,7 +3,10 @@ import { foreignOddsLookup } from "./foreignOdds";
 import { gapsFor, isLineGap, isSuspectGap, lineGapSize, scanGaps, type GapMatch, type GapRow } from "./oddsGap";
 import { C, div, isTelegramEnabled, loadFonts, sendPhoto, telegramConfig, telegramSettings } from "./telegram";
 import type { Analysis } from "./types";
+import type { AfOdds } from "./providers/apiFootball";
 import { fotmobFinalScore, loadDay, pickWon, trDate, withMatchStats, type SnapResult } from "./tracking";
+import { loadIddaaOpen, recordIddaaOpen } from "./openOdds";
+import { openingOdds, releaseHistLock, takeHistLock } from "./providers/oddsPapi";
 
 /**
  * Oran açığı Telegram paylaşımı: iddaa oranı yurt dışının (Pinnacle…) adil oranının üstündeyse
@@ -30,6 +33,8 @@ export interface GapShared {
   maxGap?: number;
   cur?: { odd: number; fair: number; gap: number; at: string };
   closedAt?: string;
+  /** Açılış: iddaa'nın ilk görülen oranı ve yurt dışının (Pinnacle) açılış oranından hesaplanan açık */
+  open?: { odd: number; fair: number; gap: number; at: string; pinAt?: string } | null;
   /** Sonuç: maç bitince işlenir */
   res?: { hg: number; ag: number; hc?: number; ac?: number; cards?: number };
   won?: boolean | null;
@@ -292,7 +297,7 @@ async function saveMerged(list: GapShared[], key = LIST_KEY) {
   const mine = new Map(list.map((p) => [k(p), p]));
   const merged = latest.map((p) => {
     const m = mine.get(k(p));
-    return m ? { ...p, res: m.res ?? p.res, won: m.won ?? p.won, resultSentAt: m.resultSentAt ?? p.resultSentAt, cur: p.cur ?? m.cur, maxGap: p.maxGap ?? m.maxGap, closedAt: p.closedAt ?? m.closedAt } : p;
+    return m ? { ...p, res: m.res ?? p.res, won: m.won ?? p.won, resultSentAt: m.resultSentAt ?? p.resultSentAt, cur: p.cur ?? m.cur, maxGap: p.maxGap ?? m.maxGap, closedAt: p.closedAt ?? m.closedAt, open: p.open ?? m.open } : p;
   });
   await setJSON(key, merged.slice(key === LIST_KEY ? -500 : -4000));
 }
@@ -347,6 +352,41 @@ export async function recordAllGaps(analyses: Analysis[], now = Date.now()): Pro
       maxGap: r.gap, cur: { odd: r.odd, fair: r.fairOdd, gap: r.gap, at: iso },
     });
     added++;
+  }
+  // 3) açılış oranları: iddaa ilk görülen + Pinnacle açılış (geçmiş oranlar; 5 sn kuralı, çalışma başına en çok 6 maç)
+  await recordIddaaOpen(soon, now).catch(() => 0);
+  const needOpen = list.filter((p) => p.open === undefined && Date.parse(p.kickoff) > now);
+  if (needOpen.length && (await takeHistLock())) {
+    try {
+      const byId = new Map(soon.map((a) => [a.match.id, a]));
+      const opens = new Map<string, Awaited<ReturnType<typeof loadIddaaOpen>>>();
+      const done = new Map<string, { odds: AfOdds; at: string } | null>();
+      let calls = 0;
+      for (const p of needOpen) {
+        const a = byId.get(p.id);
+        const af = a ? afFor(a) : null;
+        const fid = af && typeof af.id === "string" && String(af.id).startsWith("id") ? String(af.id) : null;
+        if (!a || !fid) continue;
+        if (!done.has(fid)) {
+          if (calls >= 6) break;
+          if (calls > 0) await new Promise((r) => setTimeout(r, 5200));
+          done.set(fid, await openingOdds(fid).catch(() => null));
+          calls++;
+        }
+        const pin = done.get(fid);
+        const d = trDate(Date.parse(p.kickoff));
+        if (!opens.has(d)) opens.set(d, await loadIddaaOpen(d));
+        const io = opens.get(d)![p.id];
+        if (!pin || !io || !io.l[p.key]) { p.open = null; changed = true; continue; }
+        const lines = Object.entries(io.l).map(([k, odd]) => ({ key: k, odd }));
+        const aOpen = { ...a, match: { ...a.match, iddaa: lines, iddaaStat: undefined } }; // açılış satırlarının hepsi taranır
+        const row = gapsFor(aOpen, pin.odds)?.rows.find((r) => r.key === p.key);
+        p.open = row ? { odd: row.odd, fair: row.fairOdd, gap: row.gap, at: io.at, pinAt: pin.at } : null;
+        changed = true;
+      }
+    } finally {
+      await releaseHistLock();
+    }
   }
   if (added || changed) await saveAllMerged(list);
   return added;

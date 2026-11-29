@@ -339,3 +339,61 @@ export async function opUsage(): Promise<{ month: number; day: number }> {
   const [m, d] = await Promise.all([s.get(monthKey()).catch(() => 0), s.get(dayKey()).catch(() => 0)]);
   return { month: Number(m) || 0, day: Number(d) || 0 };
 }
+
+/* ------------------------------------------------------------ açılış oranları (geçmiş oranlar, kotadan yemez) */
+
+type HistPrice = { createdAt?: string; price?: number };
+type HistResp = { bookmakers?: Record<string, { markets?: Record<string, { outcomes?: Record<string, { players?: Record<string, HistPrice[]> }> }> }> };
+const openKey = (fid: string) => `op:open:${fid}`;
+const HIST_LOCK = "op:histlock";
+
+/**
+ * Bir OddsPapi maçının Pinnacle açılış oranları: her seçeneğin ilk fiyatı. Sonuç önbellekte tutulur.
+ * /v4/historical-odds kotadan yemez ama iki istek arası en az 5 sn olmalı (çağıran bekletir).
+ */
+export async function openingOdds(fixtureId: string): Promise<{ odds: AfOdds; at: string } | null> {
+  const cached = await getJSON<{ odds: AfOdds | null; at: string }>(openKey(fixtureId)).catch(() => null);
+  if (cached) return cached.odds ? { odds: cached.odds, at: cached.at } : null;
+  const key = opKey();
+  if (!key || !getStore()) return null;
+  const plan = await loadPlan();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await fetch(`${BASE}/historical-odds?fixtureId=${encodeURIComponent(fixtureId)}&bookmakers=${encodeURIComponent(plan.book)}&apiKey=${encodeURIComponent(key)}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(25000),
+    });
+    if (res.status === 429) {
+      await new Promise((r) => setTimeout(r, 5500));
+      continue;
+    }
+    if (!res.ok) return null;
+    const j = (await res.json()) as HistResp;
+    const book = Object.keys(j.bookmakers ?? {})[0];
+    const mk = j.bookmakers?.[book]?.markets ?? {};
+    let first = "";
+    const markets: Record<string, { outcomes: Record<string, RawOutcome> }> = {};
+    for (const [mid, m] of Object.entries(mk)) {
+      const outs: Record<string, RawOutcome> = {};
+      for (const [oid, o] of Object.entries(m.outcomes ?? {})) {
+        const hist = (o.players?.["0"] ?? []).filter((x) => typeof x.price === "number" && x.price > 1 && x.createdAt);
+        if (!hist.length) continue;
+        const open = hist.reduce((a, b) => (a.createdAt! < b.createdAt! ? a : b));
+        outs[oid] = { players: { "0": { active: true, price: open.price } } };
+        if (!first || open.createdAt! < first) first = open.createdAt!;
+      }
+      if (Object.keys(outs).length) markets[mid] = { outcomes: outs };
+    }
+    const odds = book ? toAfOdds({ fixtureId, bookmakerOdds: { [book]: { markets } } }) : null;
+    await setJSON(openKey(fixtureId), { odds, at: first || new Date().toISOString() }).catch(() => {});
+    return odds ? { odds, at: first } : null;
+  }
+  return null;
+}
+
+/** Aynı anda tek geçmiş oran çekimi (5 sn kuralı): kilit alındıysa true */
+export async function takeHistLock(seconds = 90): Promise<boolean> {
+  return ((await getStore()?.incr(HIST_LOCK, seconds).catch(() => 2)) ?? 2) === 1;
+}
+export async function releaseHistLock() {
+  await getStore()?.reset(HIST_LOCK).catch(() => {});
+}

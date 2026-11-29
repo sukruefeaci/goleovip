@@ -148,13 +148,14 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
             </div>
           ))}
           {kt.found > 0 && (
-            <details className="gp-all">
+            <details className="gp-all" open>
               <summary>
-                Bugünkü {kt.found} açığı göster
+                Bugünkü {kt.found} açık
                 {(() => {
                   const td = allGaps.filter((p) => trDate(Date.parse(p.kickoff)) === today);
                   const cl = td.filter((p) => p.closedAt).length;
-                  return cl ? ` · ${cl} tanesi kapandı` : "";
+                  const op = td.filter((p) => p.open && p.open.gap >= 0).length;
+                  return `${cl ? ` · ${cl} kapandı` : ""}${op ? ` · ${op} açılışta da açıktı` : ""}`;
                 })()}
               </summary>
               {allGaps
@@ -162,36 +163,64 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
                 .sort((a, b) => a.kickoff.localeCompare(b.kickoff))
                 .map((p) => {
                   const st = typeof p.won === "boolean" ? (p.won ? "won" : "lost") : Date.parse(p.kickoff) <= Date.now() ? "live" : "wait";
-                  const closed = !!p.closedAt;
                   const fmtT = (iso: string) => new Date(iso).toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" });
+                  const g = (x: number) => (
+                    <b className={x >= 0 ? "pos" : "neg"}>
+                      {x >= 0 ? "+" : "−"}%{Math.abs(x * 100).toFixed(1)}
+                    </b>
+                  );
+                  const cols: { t: string; sub: string; v?: { odd: number; fair: number; gap: number } | null }[] = [
+                    { t: "Açılış", sub: p.open ? fmtT(p.open.at) : p.open === null ? "yok" : "hesaplanıyor", v: p.open },
+                    { t: "Bulunduğunda", sub: fmtT(p.at), v: { odd: p.odd, fair: p.fair, gap: p.gap } },
+                    { t: Date.parse(p.kickoff) <= Date.now() ? "Son durum" : "Şimdi", sub: p.cur ? fmtT(p.cur.at) : "—", v: p.cur },
+                  ];
                   return (
-                    <div key={`${p.id}|${p.key}`} className={`gp-allrow ${st}`}>
-                      <b className="ic">{st === "won" ? "✓" : st === "lost" ? "✗" : st === "live" ? "⏱" : "⏳"}</b>
-                      <div>
-                        <div className="small muted">
+                    <div key={`${p.id}|${p.key}`} className={`gp-card ${st}`}>
+                      <div className="gp-ch">
+                        <span className="small muted">
                           {kickoffParts(p.kickoff).time} · {p.league}
-                        </div>
-                        <div>
-                          <b>{p.home}</b> – <b>{p.away}</b>
-                          {p.res ? <span className="gold"> {p.res.hg}-{p.res.ag}</span> : null}
-                        </div>
-                        <div className="small">
-                          {p.label} · iddaa <b className="gold">{p.odd.toFixed(2)}</b> · {p.book ?? "yurt dışı"} adil {p.fair.toFixed(2)} ·{" "}
-                          <b className="pos">+%{(p.gap * 100).toFixed(1)}</b> <span className="muted">({fmtT(p.at)}&apos;de bulundu)</span>
-                        </div>
-                        {p.cur && (
-                          <div className={`small gp-trk ${closed ? "closed" : "open"}`}>
-                            {closed ? `Kapandı ${fmtT(p.closedAt!)}` : "Hâlâ açık"} · şimdi iddaa {p.cur.odd.toFixed(2)} / adil {p.cur.fair.toFixed(2)} ·{" "}
-                            {p.cur.gap >= 0 ? "+" : "−"}%{Math.abs(p.cur.gap * 100).toFixed(1)}
-                            {p.maxGap !== undefined && p.maxGap > p.gap + 0.001 ? ` · en yüksek +%${(p.maxGap * 100).toFixed(1)}` : ""}
-                          </div>
-                        )}
+                        </span>
+                        <span className={`gp-st ${st}`}>
+                          {st === "won" ? "✓ Tuttu" : st === "lost" ? "✗ Tutmadı" : st === "live" ? "⏱ Oynanıyor" : "⏳ Bekliyor"}
+                          {p.res ? ` · ${p.res.hg}-${p.res.ag}` : ""}
+                        </span>
                       </div>
+                      <div className="gp-m">
+                        <b>{p.home}</b> – <b>{p.away}</b>
+                      </div>
+                      <div className="gp-sel">
+                        {p.label}
+                        {p.open && p.open.gap >= 0 && <span className="gp-badge">Açılışta da açık</span>}
+                        {st === "wait" && p.cur && <span className={`gp-badge ${p.closedAt ? "cl" : "op"}`}>{p.closedAt ? `Kapandı ${fmtT(p.closedAt)}` : "Hâlâ açık"}</span>}
+                      </div>
+                      <div className="gp-tbl">
+                        <span />
+                        {cols.map((c) => (
+                          <span key={c.t} className="h">
+                            {c.t}
+                            <small>{c.sub}</small>
+                          </span>
+                        ))}
+                        <span className="l">iddaa</span>
+                        {cols.map((c) => (
+                          <span key={c.t} className="gold">{c.v ? c.v.odd.toFixed(2) : "—"}</span>
+                        ))}
+                        <span className="l">{p.book ?? "Yurt dışı"} adil</span>
+                        {cols.map((c) => (
+                          <span key={c.t}>{c.v ? c.v.fair.toFixed(2) : "—"}</span>
+                        ))}
+                        <span className="l">Açık</span>
+                        {cols.map((c) => (
+                          <span key={c.t}>{c.v ? g(c.v.gap) : "—"}</span>
+                        ))}
+                      </div>
+                      {p.maxGap !== undefined && p.maxGap > p.gap + 0.001 && <div className="small muted">En yüksek görülen açık +%{(p.maxGap * 100).toFixed(1)}</div>}
                     </div>
                   );
                 })}
               <p className="muted small" style={{ margin: "8px 0 0" }}>
-                Oranlar açığın ilk görüldüğü andaki oranlardır; sonradan oran değiştiyse aşağıdaki güncel listede görünmeyebilir.
+                Açılış: iddaa için sistemin maçı bültende ilk gördüğü an, yurt dışı için şirketin ilk fiyatı. Bulunduğunda: açığın ilk yakalandığı an. Şimdi: son
+                kontrol (10 dakikada bir).
               </p>
             </details>
           )}

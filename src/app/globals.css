@@ -784,3 +784,16 @@ details.rest .oa-list, details.rest .match-list, details.rest .lc-list { opacity
 .gp-trk { margin-top: 4px; padding: 4px 8px; border-radius: 8px; display: inline-block; }
 .gp-trk.open { background: rgba(34,196,147,.12); color: var(--good); }
 .gp-trk.closed { background: rgba(245,197,66,.12); color: var(--gold); }
+/* Oran açığı: kayıtlı açık kartı (açılış / bulunduğunda / şimdi) */
+.gp-card { padding: 12px 0; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.gp-ch { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.gp-st { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.gp-st.won { background: var(--good); color: #022c22; } .gp-st.lost { background: var(--bad); color: #fff; }
+.gp-m { font-size: 15px; }
+.gp-sel { font-size: 14px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.gp-badge { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: rgba(139,92,246,.18); color: #c4b5fd; }
+.gp-badge.op { background: rgba(34,196,147,.15); color: var(--good); } .gp-badge.cl { background: rgba(245,197,66,.15); color: var(--gold); }
+.gp-tbl { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 4px 8px; font-size: 14px; background: var(--surface-2); border-radius: 12px; padding: 8px 10px; }
+.gp-tbl span { text-align: center; } .gp-tbl .l { text-align: left; color: var(--muted); font-size: 12px; }
+.gp-tbl .h { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.gp-tbl .h small { display: block; font-weight: 600; text-transform: none; letter-spacing: 0; }
