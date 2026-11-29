@@ -6,7 +6,9 @@ import { isAdmin } from "@/lib/admin";
 import { clearChannel, saveTelegramSettings, setTelegramEnabled, telegramSettings } from "@/lib/telegram";
 import { postPrematchResults } from "@/lib/tgPre";
 import { parseKind, postSharedResults, SCOPE_LABEL, shareStatsToChannel, type StatsScope } from "@/lib/tgStats";
-import { postGapResults } from "@/lib/tgGap";
+import { postGapResults, recordAllGaps } from "@/lib/tgGap";
+import { forceSyncOddsPapi } from "@/lib/providers/oddsPapi";
+import { loadAnalyses } from "@/lib/data";
 
 async function requireAdmin() {
   if (!isAdmin(await currentUser())) redirect("/admin");
@@ -141,4 +143,14 @@ export async function clearChannelNow(formData: FormData) {
   back(
     `Kanal temizlendi (son ${r.tried} mesaj numarası tarandı). Telegram kuralı gereği bot yalnız son 48 saatteki mesajları silebilir; daha eski olanlar kanalda kalmış olabilir.`,
   );
+}
+
+/** Yurt dışı oranları (OddsPapi) tüm liglerde hemen yeniden çek, açıkları yeniden hesapla */
+export async function rescanGapsNow() {
+  await requireAdmin();
+  const { analyses } = await loadAnalyses();
+  const r = (await forceSyncOddsPapi(analyses).catch((e) => ({ note: (e as Error).message }))) as Record<string, unknown>;
+  const added = await recordAllGaps(analyses).catch(() => 0);
+  if (r.note) back(`Tarama yapılamadı: ${r.note}`, false);
+  back(`Yeniden tarandı: ${r.requests ?? 0} istek, ${r.leagues ?? 0} lig, ${r.withOdds ?? 0} maçın yurt dışı oranı hazır, ${added} yeni artı açık bulundu. Oran açığı sayfasına bakabilirsin.`);
 }

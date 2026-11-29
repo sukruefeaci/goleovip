@@ -149,9 +149,9 @@ async function loadFx(): Promise<FxState | null> {
 }
 
 /** Fikstür listesini (gerekirse) yenile */
-async function refreshFx(now: number): Promise<{ st: FxState | null; requests: number }> {
+async function refreshFx(now: number, force = false): Promise<{ st: FxState | null; requests: number }> {
   const st = await loadFx();
-  if (st && now - Date.parse(st.at) < FX_REFRESH_MS_OF()) return { st, requests: 0 };
+  if (st && !force && now - Date.parse(st.at) < FX_REFRESH_MS_OF()) return { st, requests: 0 };
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
   const raw = await opGet<RawFixture[]>(`/fixtures?sportId=10&statusId=0&from=${iso(now)}&to=${iso(now + 47 * 3600_000)}`);
   if (!raw) return { st, requests: 0 };
@@ -190,6 +190,22 @@ function matchFixture(list: OpFixture[], m: { home: string; away: string; kickof
  * Zamanlayıcıdan çağrılır: fikstürleri ve sitedeki maçların liglerinin oranlarını kademeli çeker.
  * maxCalls: bu çalışmada en çok kaç oran isteği (her biri 5 lig).
  */
+/** Admin: tüm ligleri hemen yeniden tara (yenileme aralıklarına bakmadan); günlük/aylık bütçe yine korunur */
+export async function forceSyncOddsPapi(analyses: Analysis[], now = Date.now()) {
+  if (!opKey() || !getStore()) return { requests: 0, note: "anahtar yok" };
+  await setJSON(PLAN_KEY, null).catch(() => {});
+  await loadPlan();
+  const odds = await getJSON<OddsState>(ODDS_KEY).catch(() => null);
+  if (odds) await setJSON(ODDS_KEY, { ...odds, tAt: {} });
+  FORCE_FX = true;
+  try {
+    return await syncOddsPapi(analyses, now, big() ? 30 : 4);
+  } finally {
+    FORCE_FX = false;
+  }
+}
+let FORCE_FX = false;
+
 export async function syncOddsPapi(analyses: Analysis[], now = Date.now(), maxCalls?: number) {
   if (!opKey() || !getStore()) return { requests: 0, note: "anahtar yok" };
   await setJSON(LAST_KEY, { at: new Date(now).toISOString(), running: true }).catch(() => {});
@@ -218,7 +234,7 @@ export async function needsOpSync(now = Date.now()): Promise<boolean> {
 }
 
 async function syncInner(analyses: Analysis[], now: number, maxCalls: number) {
-  const { st, requests: r0 } = await refreshFx(now);
+  const { st, requests: r0 } = await refreshFx(now, FORCE_FX);
   let requests = r0;
   if (!st) return { requests, note: "fikstür alınamadı (kota?)" };
   const list = Object.values(st.fx);

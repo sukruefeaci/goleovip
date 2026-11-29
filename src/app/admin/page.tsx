@@ -4,9 +4,10 @@ import { getStore } from "@/lib/auth/store";
 import { isTelegramEnabled, telegramConfig, telegramSettings } from "@/lib/telegram";
 import { KIND_LABEL, parseKind, SCOPE_LABEL, sharedStats, type StatsKind, type StatsScope } from "@/lib/tgStats";
 import { gapLastResult } from "@/lib/tgGap";
-import { clearChannelNow, sendGapResultsNow, toggleChannel, saveGapSettings, savePreSettings, saveSettings, sendPreResultsNow, sendResultsNow, shareStats, toggleTelegram } from "./actions";
+import { rescanGapsNow, clearChannelNow, sendGapResultsNow, toggleChannel, saveGapSettings, savePreSettings, saveSettings, sendPreResultsNow, sendResultsNow, shareStats, toggleTelegram } from "./actions";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 120; // yeniden tarama ~30 istek sürebilir
 
 const SCOPES = Object.keys(SCOPE_LABEL) as StatsScope[];
 
@@ -217,6 +218,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <span>Maç bitince sonucu (✅ kazandı / ❌ kaybetti) görsel ve metinle gönder</span>
             </label>
             <button className="btn primary block">💾 Oran açığı ayarlarını kaydet</button>
+          </form>
+          <form action={rescanGapsNow} style={{ marginTop: 10 }}>
+            <button className="btn primary block">🔄 Oran açıklarını şimdi yeniden tara</button>
           </form>
           <form action={sendGapResultsNow} style={{ marginTop: 10 }}>
             <button className="btn block">📨 Sonuçlanan oran açıklarını şimdi gönder</button>
