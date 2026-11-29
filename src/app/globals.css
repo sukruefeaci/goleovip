@@ -818,3 +818,10 @@ details.rest .oa-list, details.rest .match-list, details.rest .lc-list { opacity
 a.gp-m { color: inherit; text-decoration: none; display: block; }
 .ol-odds { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 1px; }
 .gp-tbl.ol3 { grid-template-columns: 1.1fr 1fr 1fr; }
+.dr-tabs { grid-template-columns: repeat(4, 1fr); }
+.dr-tabs a { font-size: 13px; text-align: center; line-height: 1.2; }
+.dr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 14px; }
+.dr-chips a { font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+.dr-chips a span { opacity: .7; font-weight: 600; margin-left: 2px; }
+.dr-chips a.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.dr-low { font-size: 11px; font-weight: 800; color: #f5a623; margin-left: 4px; }
