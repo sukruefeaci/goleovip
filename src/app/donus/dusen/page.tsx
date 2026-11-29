@@ -5,6 +5,9 @@ import { kickoffParts } from "@/lib/format";
 import { loadIddaaOpen } from "@/lib/openOdds";
 import { trDate } from "@/lib/tracking";
 import { loadDonusDay } from "@/lib/donus";
+import { foreignOddsLookup } from "@/lib/foreignOdds";
+import { derivedProb } from "@/lib/oddsGap";
+import { openingOddsCached } from "@/lib/providers/oddsPapi";
 import { currentUser } from "@/lib/auth/current";
 import { isAdmin } from "@/lib/admin";
 import { telegramConfig } from "@/lib/telegram";
@@ -21,7 +24,11 @@ const FILTERS = [
   { id: "10", label: "%10+" },
 ] as const;
 
-type Row = { id: string; home: string; away: string; league: string; kickoff: string; outcome: string; open: number; now: number; drop: number; openAt: string; prob?: number; inDonus: boolean };
+type Row = {
+  id: string; home: string; away: string; league: string; kickoff: string; outcome: string; open: number; now: number; drop: number; openAt: string; prob?: number; inDonus: boolean;
+  /** Pinnacle'ın 1X2 + Alt/Üst oranlarından hesaplanan adil İY/MS oranı: açılış ve şimdi */
+  fOpen?: number; fNow?: number;
+};
 
 export default async function DonusDropsPage({ searchParams }: { searchParams: Promise<{ f?: string; tg?: string }> }) {
   const q = await searchParams;
@@ -58,6 +65,25 @@ export default async function DonusDropsPage({ searchParams }: { searchParams: P
     }
   }
   rows.sort((x, y) => y.drop - x.drop);
+  // yurt dışı (Pinnacle) İY/MS açmaz: 1X2 + 2.5 Alt/Üst oranlarından hesaplanan adil oran
+  const afFor = await foreignOddsLookup(now).catch(() => null);
+  const byId = new Map(upcoming.map((a) => [a.match.id, a]));
+  const pinOpen = new Map<string, Awaited<ReturnType<typeof openingOddsCached>>>();
+  for (const r of rows.slice(0, 80)) {
+    const a = byId.get(r.id)!;
+    const af = afFor?.(a);
+    if (!af) continue;
+    const key = `htft:${r.outcome}`;
+    const pn = derivedProb(a, af, key);
+    if (pn) r.fNow = 1 / pn;
+    const fid = String(af.id);
+    if (fid.startsWith("id")) {
+      if (!pinOpen.has(fid)) pinOpen.set(fid, await openingOddsCached(fid).catch(() => undefined));
+      const po = pinOpen.get(fid);
+      const p0 = po ? derivedProb(a, po.odds, key) : null;
+      if (p0) r.fOpen = 1 / p0;
+    }
+  }
   const shown = rows.filter((r) => r.drop >= min);
   const hm = (iso: string) => new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -77,7 +103,8 @@ export default async function DonusDropsPage({ searchParams }: { searchParams: P
         <span className="muted small">{rows.length} tercih</span>
       </div>
       <p className="muted small rule-note">
-        iddaa&apos;da İY/MS <b>1/2</b> ve <b>2/1</b> oranı, maçın bültende ilk görüldüğü andan bu yana düşen maçlar. Dönüş oranının düşmesi, o maçta
+        <b>Yurt dışı (hesap)</b>: Pinnacle ve diğer yurt dışı şirketler İY/MS pazarı açmaz; bu oran Pinnacle&apos;ın maç sonucu ve 2.5 Alt/Üst
+        oranlarından (açılış ve şimdi) hesaplanan adil İY/MS oranıdır. iddaa&apos;da İY/MS <b>1/2</b> ve <b>2/1</b> oranı, maçın bültende ilk görüldüğü andan bu yana düşen maçlar. Dönüş oranının düşmesi, o maçta
         dönüş ihtimalinin arttığı yönünde para ya da bilgi geldiğini gösterebilir; kesin tutacağı anlamına gelmez. <b>🔄 Dönüş&apos;te</b> etiketi, maçın
         günün Dönüş seçimlerinde olduğunu gösterir.
       </p>
@@ -115,10 +142,23 @@ export default async function DonusDropsPage({ searchParams }: { searchParams: P
                 <span>{r.open.toFixed(2)}</span>
                 <span className="gold">{r.now.toFixed(2)}</span>
                 <span className="neg">↓ {pct(r.drop)}</span>
+                <span className="l">Yurt dışı (hesap)</span>
+                <span>{r.fOpen ? r.fOpen.toFixed(2) : "—"}</span>
+                <span>{r.fNow ? r.fNow.toFixed(2) : "—"}</span>
+                <span>
+                  {r.fOpen && r.fNow
+                    ? r.fNow < r.fOpen * 0.995
+                      ? <span className="neg">↓ {pct(1 - r.fNow / r.fOpen)}</span>
+                      : r.fNow > r.fOpen * 1.005
+                        ? <span className="pos">↑ {pct(r.fNow / r.fOpen - 1)}</span>
+                        : "aynı"
+                    : "—"}
+                </span>
               </div>
               <div className="small muted">
                 Açılış {hm(r.openAt)}
                 {r.prob !== undefined ? ` · Model olasılığı ${pct(r.prob)}` : ""}
+                {r.fNow ? ` · iddaa yurt dışı hesabına göre ${r.now > r.fNow ? `+${pct(r.now / r.fNow - 1)} yüksek` : `${pct(1 - r.now / r.fNow)} düşük`}` : ""}
               </div>
               {admin &&
                 (sharedSet.has(`${r.id}|htft:${r.outcome}`) ? (

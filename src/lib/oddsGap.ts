@@ -189,3 +189,22 @@ export function scanGaps(analyses: Analysis[], minGap = 0.03, now = Date.now(), 
   }
   return out.sort((x, y) => y.rows[0].gap - x.rows[0].gap);
 }
+
+/**
+ * Yurt dışı oranlarından (1X2 + 2.5 Alt/Üst) hesaplanan ihtimal; eşik ve filtre uygulanmaz.
+ * Pinnacle'ın açmadığı pazarlar (ör. İY/MS) için "hesaplanan adil oran" göstermekte kullanılır.
+ */
+export function derivedProb(a: Analysis, af: AfOdds | null | undefined, key: string): number | null {
+  if (!af?.h2h) return null;
+  const o25 = af.ou?.["2.5"];
+  if (!o25) return null;
+  const lam = fitLambdas(devig3(af.h2h), devig2(o25[0], o25[1]));
+  if (!lam) return null;
+  const ctx = buildContext(lam.home, lam.away, 0, 0, 0, a.halfShare);
+  try {
+    const p = probability(describe(key, a.match.home.name, a.match.away.name), ctx);
+    return p > 0 && p < 1 ? p : null;
+  } catch {
+    return null;
+  }
+}
