@@ -2,6 +2,11 @@ import Link from "next/link";
 import AutoRefresh from "@/components/AutoRefresh";
 import { kickoffParts } from "@/lib/format";
 import { DROP_MIN, iddaaStillHigh, loadDrops, type DropRow } from "@/lib/drops";
+import { currentUser } from "@/lib/auth/current";
+import { isAdmin } from "@/lib/admin";
+import { telegramConfig } from "@/lib/telegram";
+import { loadManual } from "@/lib/tgManual";
+import { shareDropToChannel } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -13,12 +18,12 @@ const FILTERS = [
 ] as const;
 type F = (typeof FILTERS)[number]["id"];
 
-function Row({ r }: { r: DropRow }) {
+function Row({ r, admin, shared, back }: { r: DropRow; admin: boolean; shared: boolean; back: string }) {
   const k = kickoffParts(r.kickoff);
   const hi = iddaaStillHigh(r);
   const idDrop = r.iddaaOpen && r.iddaaNow ? 1 - r.iddaaNow / r.iddaaOpen : undefined;
   return (
-    <div className={`dr-card ${hi ? "hi" : ""}`}>
+    <div className={`dr-card ${hi ? "hi" : ""}`} id={`d-${r.id}`}>
       <div className="gp-ch">
         <span className="small muted">
           {k.date} · {k.time} · {r.league}
@@ -48,6 +53,18 @@ function Row({ r }: { r: DropRow }) {
         <span className="gold">{r.iddaaNow ? r.iddaaNow.toFixed(2) : "yok"}</span>
         <span>{idDrop === undefined ? "—" : idDrop > 0.005 ? <span className="neg">↓ {pct(idDrop)}</span> : idDrop < -0.005 ? <span className="pos">↑ {pct(-idDrop)}</span> : "aynı"}</span>
       </div>
+      {admin &&
+        r.iddaaNow &&
+        (shared ? (
+          <div className="gp-shared small">✓ Kanalda paylaşıldı · sonucu otomatik gönderilecek</div>
+        ) : (
+          <form action={shareDropToChannel} className="gp-share">
+            <input type="hidden" name="id" value={r.id} />
+            <input type="hidden" name="key" value={r.key} />
+            <input type="hidden" name="back" value={back} />
+            <button className="btn small-btn">📤 Kanalda paylaş</button>
+          </form>
+        ))}
       {r.fair !== undefined && r.gap !== undefined && (
         <div className="small muted">
           Pinnacle şimdiki adil oranı {r.fair.toFixed(2)} · iddaa açığı{" "}
@@ -61,8 +78,10 @@ function Row({ r }: { r: DropRow }) {
   );
 }
 
-export default async function DropsPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
+export default async function DropsPage({ searchParams }: { searchParams: Promise<{ f?: string; tg?: string }> }) {
   const q = await searchParams;
+  const admin = isAdmin(await currentUser()) && !!telegramConfig();
+  const sharedSet = admin ? new Set((await loadManual()).map((p) => `${p.id}|${p.key}`)) : new Set<string>();
   const f: F = FILTERS.some((x) => x.id === q.f) ? (q.f as F) : "hepsi";
   const snap = await loadDrops();
   const now = Date.now();
@@ -74,6 +93,7 @@ export default async function DropsPage({ searchParams }: { searchParams: Promis
   return (
     <div className="page-narrow">
       <AutoRefresh seconds={300} />
+      {q.tg && <div className={`notice ${q.tg === "ok" ? "subtle" : ""}`}>{q.tg === "ok" ? "✓ Kanalda paylaşıldı. Maç bitince sonucu otomatik gönderilecek." : `⚠ ${q.tg}`}</div>}
       <div className="page-head">
         <h1>Düşen oranlar</h1>
         <span className="muted small">{at ? `Son tarama ${at}` : "Henüz tarama yok"}</span>
@@ -98,7 +118,7 @@ export default async function DropsPage({ searchParams }: { searchParams: Promis
       </div>
       <div className="oa-list">
         {rows.slice(0, 120).map((r) => (
-          <Row key={`${r.id}|${r.key}`} r={r} />
+          <Row key={`${r.id}|${r.key}`} r={r} admin={admin} shared={sharedSet.has(`${r.id}|${r.key}`)} back={f === "hepsi" ? "/dusen-oranlar" : `/dusen-oranlar?f=${f}`} />
         ))}
         {!rows.length && (
           <div className="card pad empty">

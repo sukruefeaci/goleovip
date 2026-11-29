@@ -9,7 +9,7 @@ import { parseKind, postSharedResults, SCOPE_LABEL, shareStatsToChannel, type St
 import { postGapResults, recordAllGaps } from "@/lib/tgGap";
 import { forceSyncOddsPapi } from "@/lib/providers/oddsPapi";
 import { loadAnalyses } from "@/lib/data";
-import { shareManual } from "@/lib/tgManual";
+import { shareLiveManual, shareManual } from "@/lib/tgManual";
 import { shareDonusNow } from "@/lib/tgDonus";
 
 async function requireAdmin() {
@@ -161,10 +161,11 @@ export async function rescanGapsNow() {
 export async function shareManualNow(formData: FormData) {
   await requireAdmin();
   const id = String(formData.get("id") ?? "");
+  const live = Number(formData.get("live") ?? 0);
   const key = String(formData.get("key") ?? "");
   const note = String(formData.get("note") ?? "").slice(0, 220);
-  if (!id || !key) back("Önce bir tercih seç.", false);
-  const r = await shareManual((await loadAnalyses()).analyses, id, key, note);
+  if ((!id && !live) || !key) back("Önce bir tercih seç.", false);
+  const r = live ? await shareLiveManual(live, key, note) : await shareManual((await loadAnalyses()).analyses, id, key, note);
   if (r.ok) back("Tercih kanalda paylaşıldı. Maç bitince sonucu otomatik gidecek.");
   else back(`Paylaşılamadı: ${r.error}`, false);
 }

@@ -13,7 +13,7 @@ export const maxDuration = 120; // yeniden tarama ~30 istek sürebilir
 
 const SCOPES = Object.keys(SCOPE_LABEL) as StatsScope[];
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; d?: string; t?: string; q?: string; mac?: string }> }) {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; d?: string; t?: string; q?: string; mac?: string; canli?: string }> }) {
   const user = await currentUser();
   if (!isAdmin(user)) {
     return (
@@ -36,7 +36,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     );
   }
 
-  const { ok, err, d, t, q, mac } = await searchParams;
+  const { ok, err, d, t, q, mac, canli } = await searchParams;
   const pk = parseKind(t);
   const kind: StatsKind = pk === "canli" || pk === "mac" ? "acik" : pk;
   const scope: StatsScope = d && d in SCOPE_LABEL ? (d as StatsScope) : "bugun";
@@ -92,7 +92,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </section>
       )}
 
-      {cfg && <ManualShare q={q} mac={mac} />}
+      {cfg && <ManualShare q={q} mac={mac} canli={canli} />}
 
       {cfg && (
         <section className="card pad adm" id="donus">
@@ -174,9 +174,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           kontrol et, sonra kanalda paylaş.
         </p>
         <div className="daytabs sk-tabs" role="tablist">
-          {(["acik", "aciktum"] as StatsKind[]).map((k) => (
+          {(["acik", "aciktum", "elle"] as StatsKind[]).map((k) => (
             <a key={k} href={`/admin?d=${scope}&t=${k}`} className={k === kind ? "on" : ""} role="tab" aria-selected={k === kind}>
-              {k === "canli" ? "🔴" : k === "mac" ? "⚽" : k === "acik" ? "🔍" : "📋"} {KIND_LABEL[k]}
+              {k === "elle" ? "✍️" : k === "canli" ? "🔴" : k === "mac" ? "⚽" : k === "acik" ? "🔍" : "📋"} {KIND_LABEL[k]}
             </a>
           ))}
         </div>
@@ -238,7 +238,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   <div key={r.id + r.at} className="learn-row">
                     <b className={r.won === true ? "pos" : r.won === false ? "neg" : "muted"}>{r.won === true ? "✓" : r.won === false ? "✗" : "…"}</b>
                     <span className="small">
-                      {r.home} – {r.away} · {kind === "acik" || kind === "aciktum" ? `açık ${r.minute}` : kind === "mac" ? "maç önü" : `${r.minute} ${r.hg}-${r.ag}`}
+                      {r.home} – {r.away} · {kind === "acik" || kind === "aciktum" ? `açık ${r.minute}` : kind === "elle" ? r.minute : kind === "mac" ? "maç önü" : `${r.minute} ${r.hg}-${r.ag}`}
                     </span>
                     <span className="small">
                       <b>{r.label}</b> @ {r.odd ? r.odd.toFixed(2) : "oransız"}

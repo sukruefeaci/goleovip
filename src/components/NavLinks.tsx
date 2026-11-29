@@ -4,9 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const ITEMS = [
-  { href: "/oran-acigi", label: "Oran açığı", icon: "🔍", match: (p: string) => p === "/" || p.startsWith("/oran-acigi") },
-  { href: "/dusen-oranlar", label: "Düşen oranlar", icon: "📉", match: (p: string) => p.startsWith("/dusen-oranlar") },
-  { href: "/oran-analizi", label: "Oran analizi", icon: "📊", match: (p: string) => p.startsWith("/oran-analizi") },
+  { href: "/oran-acigi", label: "Oran açığı", short: "Açık", icon: "🔍", match: (p: string) => p === "/" || p.startsWith("/oran-acigi") },
+  { href: "/dusen-oranlar", label: "Düşen oranlar", short: "Düşen", icon: "📉", match: (p: string) => p.startsWith("/dusen-oranlar") },
+  { href: "/oran-analizi", label: "Oran analizi", short: "Analiz", icon: "📊", match: (p: string) => p.startsWith("/oran-analizi") },
   { href: "/donus", label: "Dönüş", icon: "🔄", match: (p: string) => p.startsWith("/donus") },
   { href: "/kupon", label: "Kupon", icon: "🎟️", match: (p: string) => p.startsWith("/kupon") },
   { href: "/ai", label: "AI", icon: "🧠", match: (p: string) => p.startsWith("/ai"), topOnly: true },
@@ -22,7 +22,7 @@ export default function NavLinks({ variant }: { variant: "top" | "bottom" }) {
         return (
           <Link key={it.href} href={it.href} className={active ? "active" : ""} aria-current={active ? "page" : undefined}>
             {variant === "bottom" && <span aria-hidden>{it.icon}</span>}
-            {it.label}
+            {variant === "bottom" && "short" in it ? it.short : it.label}
           </Link>
         );
       })}

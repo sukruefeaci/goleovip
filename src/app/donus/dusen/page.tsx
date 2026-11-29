@@ -5,6 +5,11 @@ import { kickoffParts } from "@/lib/format";
 import { loadIddaaOpen } from "@/lib/openOdds";
 import { trDate } from "@/lib/tracking";
 import { loadDonusDay } from "@/lib/donus";
+import { currentUser } from "@/lib/auth/current";
+import { isAdmin } from "@/lib/admin";
+import { telegramConfig } from "@/lib/telegram";
+import { loadManual } from "@/lib/tgManual";
+import { shareDonusDropToChannel } from "@/app/dusen-oranlar/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +23,10 @@ const FILTERS = [
 
 type Row = { id: string; home: string; away: string; league: string; kickoff: string; outcome: string; open: number; now: number; drop: number; openAt: string; prob?: number; inDonus: boolean };
 
-export default async function DonusDropsPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
+export default async function DonusDropsPage({ searchParams }: { searchParams: Promise<{ f?: string; tg?: string }> }) {
   const q = await searchParams;
+  const admin = isAdmin(await currentUser()) && !!telegramConfig();
+  const sharedSet = admin ? new Set((await loadManual()).map((p) => `${p.id}|${p.key}`)) : new Set<string>();
   const f = FILTERS.some((x) => x.id === q.f) ? q.f! : "hepsi";
   const min = f === "hepsi" ? 0.0001 : Number(f) / 100;
   const { analyses, banner } = await loadAnalyses();
@@ -64,6 +71,7 @@ export default async function DonusDropsPage({ searchParams }: { searchParams: P
           📉 Oranı düşenler
         </Link>
       </div>
+      {q.tg && <div className={`notice ${q.tg === "ok" ? "subtle" : ""}`}>{q.tg === "ok" ? "✓ Kanalda paylaşıldı. Maç bitince sonucu otomatik gönderilecek." : `⚠ ${q.tg}`}</div>}
       <div className="page-head">
         <h1>1/2 · 2/1 oranı düşenler</h1>
         <span className="muted small">{rows.length} tercih</span>
@@ -84,16 +92,16 @@ export default async function DonusDropsPage({ searchParams }: { searchParams: P
         {shown.map((r) => {
           const k = kickoffParts(r.kickoff);
           return (
-            <Link key={`${r.id}|${r.outcome}`} href={`/mac/${r.id}`} className={`dr-card ${r.drop >= 0.1 ? "hi" : ""}`}>
+            <div key={`${r.id}|${r.outcome}`} id={`d-${r.id}`} className={`dr-card ${r.drop >= 0.1 ? "hi" : ""}`}>
               <div className="gp-ch">
                 <span className="small muted">
                   {k.date} · {k.time} · {r.league}
                 </span>
                 <span className="dr-drop">↓ {pct(r.drop)}</span>
               </div>
-              <div className="gp-m">
+              <Link href={`/mac/${r.id}`} className="gp-m">
                 <b>{r.home}</b> – <b>{r.away}</b>
-              </div>
+              </Link>
               <div className="gp-sel">
                 İY/MS <b style={{ fontSize: 18 }}>{r.outcome}</b>
                 {r.inDonus && <span className="gp-badge op">🔄 Dönüş&apos;te</span>}
@@ -112,7 +120,17 @@ export default async function DonusDropsPage({ searchParams }: { searchParams: P
                 Açılış {hm(r.openAt)}
                 {r.prob !== undefined ? ` · Model olasılığı ${pct(r.prob)}` : ""}
               </div>
-            </Link>
+              {admin &&
+                (sharedSet.has(`${r.id}|htft:${r.outcome}`) ? (
+                  <div className="gp-shared small">✓ Kanalda paylaşıldı · sonucu otomatik gönderilecek</div>
+                ) : (
+                  <form action={shareDonusDropToChannel} className="gp-share">
+                    <input type="hidden" name="id" value={r.id} />
+                    <input type="hidden" name="key" value={`htft:${r.outcome}`} />
+                    <button className="btn small-btn">📤 Kanalda paylaş</button>
+                  </form>
+                ))}
+            </div>
           );
         })}
         {!shown.length && <div className="card pad empty">Şu an bu ölçütte oranı düşen 1/2 ya da 2/1 yok.</div>}
