@@ -10,8 +10,10 @@ import { isAdmin } from "@/lib/admin";
 import { telegramConfig } from "@/lib/telegram";
 import { shareGapToChannel, shareOpenLineToChannel } from "./actions";
 import { loadOpenLineGaps } from "@/lib/openLineGap";
-import { gapDaySummary, loadAllGaps, recordAllGaps, sharedGapKeys, shareOddsGaps } from "@/lib/tgGap";
+import { gapDaySummary, loadAllGaps, oppositeKey, recordAllGaps, sharedGapKeys, shareOddsGaps } from "@/lib/tgGap";
 import { trDate } from "@/lib/tracking";
+import { loadIddaaOpen } from "@/lib/openOdds";
+import { describe } from "@/lib/markets";
 
 export const dynamic = "force-dynamic";
 
@@ -104,6 +106,24 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
   if (all.length) inBackground(() => recordAllGaps(analyses).catch(() => 0));
   // Tüm açıkların karnesi (paylaşılmayanlar dahil)
   const allGaps = await loadAllGaps().catch(() => []);
+  // ters tercih oranı henüz kaydedilmemişse (eski kayıtlar): iddaa'nın bilinen en erken oranından göster
+  {
+    const opens = new Map<string, Awaited<ReturnType<typeof loadIddaaOpen>>>();
+    for (const p of allGaps) {
+      if (p.opp?.odd !== undefined) continue;
+      const k = oppositeKey(p.key);
+      if (!k) continue;
+      const d = trDate(Date.parse(p.kickoff));
+      if (d !== trDate(Date.now()) && d !== trDate(Date.now() - 86400_000)) continue;
+      if (!opens.has(d)) opens.set(d, await loadIddaaOpen(d).catch(() => ({})));
+      let label = k;
+      try {
+        const df = describe(k, p.home, p.away);
+        label = `${df.market} · ${df.selection}`;
+      } catch {}
+      p.opp = { key: k, label, odd: opens.get(d)?.[p.id]?.l[k] };
+    }
+  }
   // Açılış çizgi açıkları: iddaa'nın açtığı ana çizgi ↔ yurt dışının açtığı ana çizgi
   const olAll = await loadOpenLineGaps().catch(() => []);
   const olDec = olAll.filter((p) => typeof p.won === "boolean");
@@ -144,11 +164,25 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
               <span>
                 <b>{lab}</b> · {k.found} açık bulundu{k.found > k.decided ? ` · ${k.found - k.decided} sonuç bekliyor` : ""}
               </span>
-              <b className={k.decided ? (k.won / k.decided >= 0.5 ? "pos" : "neg") : "muted"}>
-                {k.decided ? `${k.won}/${k.decided} tuttu · %${Math.round((k.won / k.decided) * 100)}` : "—"}
-              </b>
+              <span className="gp-sumr">
+                <b className={k.decided ? (k.won / k.decided >= 0.5 ? "pos" : "neg") : "muted"}>
+                  {k.decided ? `${k.won}/${k.decided} tuttu · %${Math.round((k.won / k.decided) * 100)}` : "—"}
+                </b>
+                {k.opp.decided > 0 && (
+                  <small className={k.opp.won / k.opp.decided >= 0.5 ? "pos" : "neg"}>
+                    ↔ Tersi: {k.opp.won}/{k.opp.decided} tuttu · %{Math.round((k.opp.won / k.opp.decided) * 100)}
+                    {k.opp.priced > 0 && ` · 100 TL ile ${k.opp.profit >= 0 ? "+" : "−"}${Math.abs(Math.round(k.opp.profit))} TL`}
+                  </small>
+                )}
+              </span>
             </div>
           ))}
+          {(kt.opp.decided > 0 || ky.opp.decided > 0) && (
+            <p className="muted small" style={{ margin: "4px 0 0" }}>
+              ↔ Tersi: açık bulunan tercihin tam tersi oynansaydı (ör. 1.5 Üst yerine 1.5 Alt). Yalnız iki yönlü pazarlarda (Alt/Üst, KG, 1 ↔ X2…)
+              hesaplanır; oran, iddaa&apos;nın açık bulunduğu andaki ya da bilinen en erken oranıdır.
+            </p>
+          )}
           {kt.found > 0 && (
             <details className="gp-all" open>
               <summary>
@@ -195,6 +229,16 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
                         {p.open && p.open.gap >= 0 && <span className="gp-badge">Açılışta da açık</span>}
                         {st === "wait" && p.cur && <span className={`gp-badge ${p.closedAt ? "cl" : "op"}`}>{p.closedAt ? `Kapandı ${fmtT(p.closedAt)}` : "Hâlâ açık"}</span>}
                       </div>
+                      {p.opp && (
+                        <div className={`gp-opp ${typeof p.won === "boolean" ? (!p.won ? "won" : "lost") : ""}`}>
+                          <span>
+                            ↔ Tersi: {p.opp.key.split(":").length === 3 ? `${p.opp.key.split(":")[1].replace(".", ",")} ` : ""}
+                            {p.opp.label.split(" · ").pop()}
+                          </span>
+                          <b>{p.opp.odd ? p.opp.odd.toFixed(2) : "oran yok"}</b>
+                          {typeof p.won === "boolean" && <span className="small">{!p.won ? "✓ tuttu" : "✗ tutmadı"}</span>}
+                        </div>
+                      )}
                       <div className="gp-tbl">
                         <span />
                         {cols.map((c) => (

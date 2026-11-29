@@ -825,3 +825,6 @@ a.gp-m { color: inherit; text-decoration: none; display: block; }
 .dr-chips a span { opacity: .7; font-weight: 600; margin-left: 2px; }
 .dr-chips a.on { background: var(--brand); border-color: var(--brand); color: #fff; }
 .dr-low { font-size: 11px; font-weight: 800; color: #f5a623; margin-left: 4px; }
+.gp-sumr { display: grid; justify-items: end; gap: 2px; text-align: right; } .gp-sumr small { font-size: 12px; font-weight: 700; }
+.gp-opp { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); background: var(--surface-2); border-radius: 10px; padding: 6px 10px; width: fit-content; }
+.gp-opp b { color: var(--gold, #f5c542); font-size: 14px; } .gp-opp.won .small { color: var(--good, #22c493); font-weight: 700; } .gp-opp.lost .small { color: #ff5d6c; font-weight: 700; }

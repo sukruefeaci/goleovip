@@ -1,6 +1,7 @@
 import { getJSON, getStore, setJSON } from "./auth/store";
 import { foreignOddsLookup } from "./foreignOdds";
 import { gapsFor, isLineGap, isSuspectGap, lineGapSize, scanGaps, type GapMatch, type GapRow } from "./oddsGap";
+import { describe } from "./markets";
 import { C, div, isTelegramEnabled, loadFonts, sendPhoto, telegramConfig, telegramSettings } from "./telegram";
 import type { Analysis } from "./types";
 import type { AfOdds } from "./providers/apiFootball";
@@ -35,6 +36,8 @@ export interface GapShared {
   closedAt?: string;
   /** Açılış: iddaa'nın ilk görülen oranı ve yurt dışının (Pinnacle) açılış oranından hesaplanan açık */
   open?: { odd: number; fair: number; gap: number; at: string; pinAt?: string } | null;
+  /** Ters tercih (ör. 1.5 Üst için 1.5 Alt) ve iddaa oranı: kayıt anındaki ya da bilinen en erken oran */
+  opp?: { key: string; label: string; odd?: number };
   /** Sonuç: maç bitince işlenir */
   res?: { hg: number; ag: number; hc?: number; ac?: number; cards?: number };
   won?: boolean | null;
@@ -48,6 +51,28 @@ const sentKey = (id: string, key: string) => `tg:gap:${id}:${key}`;
 export const loadGapShared = async () => (await getJSON<GapShared[]>(LIST_KEY).catch(() => null)) ?? [];
 
 /** iddaa oranı: tüm iddaa bayi sitelerinde aynıdır */
+/** Bir tercihin tam tersi (iki yönlü pazarlarda): Üst ↔ Alt, KG Var ↔ Yok, 1 ↔ X2, X ↔ 12, 2 ↔ 1X */
+export function oppositeKey(key: string): string | null {
+  const m = key.match(/^(ou|hou|aou|htou|cor|hcor|acor|card):([\d.]+):(o|u)$/);
+  if (m) return `${m[1]}:${m[2]}:${m[3] === "o" ? "u" : "o"}`;
+  const T: Record<string, string> = { "btts:y": "btts:n", "btts:n": "btts:y", "1x2:1": "dc:X2", "1x2:X": "dc:12", "1x2:2": "dc:1X", "dc:X2": "1x2:1", "dc:12": "1x2:X", "dc:1X": "1x2:2" };
+  return T[key] ?? null;
+}
+
+function oppOf(p: GapShared, a: Analysis | undefined, open?: Record<string, number>): GapShared["opp"] | undefined {
+  const k = oppositeKey(p.key);
+  if (!k) return undefined;
+  let label = k;
+  try {
+    const d = describe(k, p.home, p.away);
+    label = `${d.market} · ${d.selection}`;
+  } catch {
+    /* etiket yoksa anahtar kalır */
+  }
+  const odd = (a ? [...a.match.iddaa, ...(a.match.iddaaStat ?? [])].find((l) => l.key === k)?.odd : undefined) ?? open?.[k];
+  return { key: k, label, odd };
+}
+
 export const IDDAA_WHERE = "iddaa · Nesine, Misli, Bilyoner, Oley ve tüm iddaa sitelerinde";
 const fmtLine = (x: number) => x.toFixed(1).replace(".", ",");
 const sign = (g: number) => `${g >= 0 ? "+" : "−"}%${Math.abs(g * 100).toFixed(1).replace(".", ",")}`;
@@ -394,6 +419,22 @@ export async function recordAllGaps(analyses: Analysis[], now = Date.now()): Pro
     });
     added++;
   }
+  // 2b) ters tercih ve oranı (yeni kayıtlar ve eski kayıtlarda eksikse)
+  {
+    const byId = new Map(analyses.map((a) => [a.match.id, a]));
+    const openDays = new Map<string, Awaited<ReturnType<typeof loadIddaaOpen>>>();
+    for (const p of list) {
+      if (p.opp?.odd !== undefined || !oppositeKey(p.key)) continue;
+      const d = trDate(Date.parse(p.kickoff));
+      if (!openDays.has(d)) openDays.set(d, await loadIddaaOpen(d).catch(() => ({})));
+      const a = Date.parse(p.kickoff) > now ? byId.get(p.id) : undefined; // başlamış maçta canlı oran olabilir: açılışı kullan
+      const o = oppOf(p, a, openDays.get(d)?.[p.id]?.l);
+      if (o && (o.odd !== undefined || !p.opp)) {
+        p.opp = o;
+        changed = true;
+      }
+    }
+  }
   // 3) açılış oranları: iddaa ilk görülen + Pinnacle açılış (geçmiş oranlar; 5 sn kuralı, çalışma başına en çok 6 maç)
   await recordIddaaOpen(soon, now).catch(() => 0);
   const needOpen = list.filter((p) => p.open === undefined && Date.parse(p.kickoff) > now);
@@ -456,7 +497,12 @@ export function gapDaySummary(list: GapShared[], date: string) {
   const decided = day.filter((p) => typeof p.won === "boolean");
   const won = decided.filter((p) => p.won).length;
   const profit = decided.reduce((s, p) => s + (p.won ? (p.odd - 1) * 100 : -100), 0);
-  return { found: day.length, decided: decided.length, won, profit };
+  // ters tercihler: aynı maçta tam tersi oynansaydı (iki yönlü pazarlarda sonuç tam terstir)
+  const opp = decided.filter((p) => p.opp);
+  const oppWon = opp.filter((p) => !p.won).length;
+  const oppPriced = opp.filter((p) => p.opp!.odd);
+  const oppProfit = oppPriced.reduce((s, p) => s + (!p.won ? (p.opp!.odd! - 1) * 100 : -100), 0);
+  return { found: day.length, decided: decided.length, won, profit, opp: { decided: opp.length, won: oppWon, priced: oppPriced.length, profit: oppProfit } };
 }
 
 export function statLine(p: GapShared): string {
