@@ -17,7 +17,7 @@ import { recordDonus, settleDonus } from "@/lib/donus";
 import { postGapResults, recordAllGaps, settleAllGaps, shareOddsGaps } from "@/lib/tgGap";
 
 /**
- * Otomatik zamanlayıcı (ör. cron-job.org her 5 dk): kimse siteye bakmasa da
+ * Otomatik zamanlayıcı (Vercel Cron, vercel.json: 10 dakikada bir; Authorization: Bearer CRON_SECRET): kimse siteye bakmasa da
  *  1) maç öncesi analizleri yeniler, başlamamış maçların tercihlerini kaydeder
  *  2) Oranlar sisteminin tercihlerini kaydeder
  *  3) canlı maçları tarar: canlı öneriler, Telegram, üçlü onay
@@ -27,7 +27,7 @@ import { postGapResults, recordAllGaps, settleAllGaps, shareOddsGaps } from "@/l
  */
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 200; // Vercel Pro: 60 sn sınırı yok
 
 const CRON_LAST_KEY = "cron:last";
 
@@ -80,7 +80,7 @@ async function run(): Promise<Record<string, unknown>> {
   const tg = await telegramSettings().catch(() => null);
   const liveOn = !!tg?.liveEnabled;
   const preOn = !!tg?.pre.enabled;
-  const deadline = now + 55_000; // Vercel en fazla 60 sn çalıştırır
+  const deadline = now + 170_000; // Pro: en fazla 200 sn (işlerin çoğu ağda beklemek; işlemci süresi az)
   const left = () => deadline - Date.now();
   const today = trDate(now),
     yesterday = trDate(now - 86400_000);
@@ -90,7 +90,7 @@ async function run(): Promise<Record<string, unknown>> {
 
   // 1) analizler ve canlı tarama (birbirinden bağımsız: paralel)
   await Promise.all([
-    (await gate("analizler", 20)) ? step("analizler", async () => (await refreshAnalyses()).analyses.length, log) : (log.analizler = "atlandı (20 dk aralık)"),
+    (await gate("analizler", 15)) ? step("analizler", async () => (await refreshAnalyses()).analyses.length, log) : (log.analizler = "atlandı (15 dk aralık)"),
     // canlı tarama yalnız canlı paylaşım açıkken (en ağır iş)
     liveOn && (await gate("canli", 5))
       ? step("canli", async () => {
