@@ -34,3 +34,27 @@ test("1 çizgi fark ama oran eksi → açık sayılmaz", () => {
   const af: any = { id: "id1", books: {}, ou: { "2.5": [1.8, 2.05], "3.5": [2.9, 1.42] } };
   assert.equal(openLineGapsFor(a, { "ou:3.5:o": 2.55, "ou:3.5:u": 1.42 }, af).length, 0);
 });
+
+import { parseIddaaDetail } from "../src/lib/providers/iddaaDetail.ts";
+import { toAfOdds } from "../src/lib/providers/oddsPapi.ts";
+
+test("iddaa detayı: kart ve takım korneri çizgileri", () => {
+  const l = parseIddaaDetail({
+    data: {
+      m: [
+        { st: 658, sov: "4.5", o: [{ n: "Alt", odd: 1.71 }, { n: "Üst", odd: 1.66 }] },
+        { st: 822, sov: "4.5", o: [{ n: "Alt", odd: 1.53 }, { n: "Üst", odd: 1.86 }] },
+        { st: 823, sov: "5.5", o: [{ n: "Alt", odd: 1.8 }, { n: "Üst", odd: 1.58 }] },
+        { st: 48, sov: "12.5", o: [{ n: "Alt", odd: 1.17 }, { n: "Üst", odd: 2.94 }] },
+        { st: 49, sov: "4.5", o: [{ n: "Alt", odd: 1.81 }, { n: "Üst", odd: 1.57 }] },
+        { st: 658, sov: "4", o: [{ n: "Alt", odd: 1.5 }, { n: "Üst", odd: 2.5 }] },
+      ],
+    },
+  });
+  assert.deepEqual(l.map((x) => x.key).sort(), ["acor:5.5:o", "acor:5.5:u", "card:4.5:o", "card:4.5:u", "cor:12.5:o", "cor:12.5:u", "hcor:4.5:o", "hcor:4.5:u"]);
+});
+
+test("Pinnacle Bookings → toplam kart", () => {
+  const o = toAfOdds({ fixtureId: "id1", bookmakerOdds: { "pinnacle+30": { markets: { "10930": { outcomes: { "10930": { players: { "0": { price: 1.877 } } }, "10931": { players: { "0": { price: 1.943 } } } } } } } } } as never);
+  assert.deepEqual(o?.cards, { "4.5": [1.877, 1.943] });
+});

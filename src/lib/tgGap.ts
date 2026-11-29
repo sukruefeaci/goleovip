@@ -423,9 +423,10 @@ export async function recordAllGaps(analyses: Analysis[], now = Date.now()): Pro
         const aOpen = { ...a, match: { ...a.match, iddaa: lines, iddaaStat: undefined } }; // açılış satırlarının hepsi taranır
         const row = gapsFor(aOpen, pin.odds)?.rows.find((r) => r.key === p.key);
         // iddaa açılışı: bilinen en erken oran (açık, ilk kayıttan önce bulunduysa bulunduğu andaki oran)
-        const early = Date.parse(p.at) < Date.parse(io.at);
+        const ioAt = io.k?.[p.key] ?? io.at; // seçeneğin iddaa'da ilk görüldüğü an
+        const early = Date.parse(p.at) < Date.parse(ioAt);
         const odd = early ? p.odd : row?.odd ?? 0;
-        p.open = row ? { odd, fair: row.fairOdd, gap: odd / row.fairOdd - 1, at: early ? p.at : io.at, pinAt: pin.at } : null;
+        p.open = row ? { odd, fair: row.fairOdd, gap: odd / row.fairOdd - 1, at: early ? p.at : ioAt, pinAt: pin.at } : null;
         changed = true;
       }
     } finally {

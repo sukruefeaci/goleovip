@@ -137,6 +137,12 @@ export function toAfOdds(fx: RawOddsFixture): AfOdds | null {
       const [kind, line, ids] = def;
       const prices = ids.map((id) => priceOf(m.outcomes?.[String(id)]));
       if (prices.some((p) => p === null)) continue;
+      // Kart: Pinnacle'ın "Bookings" pazarı (toplam kart sayısı). Haritadaki "cards" yalnız sarı kart, kullanılmaz.
+      if (kind === "bookings") {
+        (out.cards ??= {})[line.toFixed(1)] = prices as [number, number];
+        out.books.cards = BOOK_LABEL[book] ?? book;
+        continue;
+      }
       if (kind === "h2h") out.h2h = prices as [number, number, number];
       else if (kind === "btts") out.btts = prices as [number, number];
       else if (kind === "ou" || kind === "ou1h" || kind === "homeGoals" || kind === "awayGoals" || kind === "corners" || kind === "homeCorners" || kind === "awayCorners") {
@@ -344,7 +350,7 @@ export async function opUsage(): Promise<{ month: number; day: number }> {
 
 type HistPrice = { createdAt?: string; price?: number };
 type HistResp = { bookmakers?: Record<string, { markets?: Record<string, { outcomes?: Record<string, { players?: Record<string, HistPrice[]> }> }> }> };
-const openKey = (fid: string) => `op:open:${fid}`;
+const openKey = (fid: string) => `op:open2:${fid}`; // v2: kart (Bookings) dahil
 const HIST_LOCK = "op:histlock";
 
 /**
@@ -388,6 +394,13 @@ export async function openingOdds(fixtureId: string): Promise<{ odds: AfOdds; at
     return odds ? { odds, at: first } : null;
   }
   return null;
+}
+
+/** Önbellekteki açılış oranları: undefined = hiç çekilmedi, null = çekildi ama yok */
+export async function openingOddsCached(fixtureId: string): Promise<{ odds: AfOdds; at: string } | null | undefined> {
+  const c = await getJSON<{ odds: AfOdds | null; at: string }>(openKey(fixtureId)).catch(() => null);
+  if (!c) return undefined;
+  return c.odds ? { odds: c.odds, at: c.at } : null;
 }
 
 /** Aynı anda tek geçmiş oran çekimi (5 sn kuralı): kilit alındıysa true */

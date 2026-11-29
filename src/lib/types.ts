@@ -71,6 +71,8 @@ export interface MatchInput {
   iddaa: OddsLine[];
   /** Takım istatistiği olmayan maçlarda modelin hesaplamadığı korner/kart çizgileri (yalnız Oran açığı için) */
   iddaaStat?: OddsLine[];
+  /** iddaa.com etkinlik numarası (maç detayı için; bülten Nesine'den geldiyse yok) */
+  iddaaId?: number;
   updatedAt: string;
   warnings: string[];
   /** FotMob eşleşmesi (sakat/cezalı listesi buradan) */

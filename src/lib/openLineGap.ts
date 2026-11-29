@@ -3,7 +3,7 @@ import { foreignOddsLookup } from "./foreignOdds";
 import { FAMILIES, gapsFor } from "./oddsGap";
 import { loadIddaaOpen } from "./openOdds";
 import type { AfOdds, Lines } from "./providers/apiFootball";
-import { openingOdds, releaseHistLock, takeHistLock } from "./providers/oddsPapi";
+import { openingOdds, openingOddsCached, releaseHistLock, takeHistLock } from "./providers/oddsPapi";
 import { C, div, loadFonts, sendPhoto, telegramConfig } from "./telegram";
 import { loadGapShared, settleList, type GapShared } from "./tgGap";
 import { trDate } from "./tracking";
@@ -164,36 +164,43 @@ export async function scanOpenLineGaps(analyses: Analysis[], now = Date.now(), m
   }
 
   // 2) yeni maçlar: açılış oranlarıyla karşılaştır
-  const seen = (await getJSON<Record<string, number>>(SEEN_KEY).catch(() => null)) ?? {};
-  for (const [k, t] of Object.entries(seen)) if (t < now - 3 * 86400_000) delete seen[k];
+  // taranan maçlar: zaman + o anki iddaa açılış seçeneği sayısı (sonradan kart vb. çizgiler gelirse yeniden taranır)
+  const seen = (await getJSON<Record<string, { t: number; n: number }>>(SEEN_KEY).catch(() => null)) ?? {};
+  for (const [k, v] of Object.entries(seen)) if (typeof v !== "object" || v.t < now - 3 * 86400_000) delete seen[k];
   const have = new Set(list.map((p) => `${p.id}|${p.key}`));
   let yeni = 0,
     tarandi = 0;
-  const todo = soon.filter((a) => !seen[a.match.id]);
+  const opens = new Map<string, Awaited<ReturnType<typeof loadIddaaOpen>>>();
+  for (const d of new Set(soon.map((a) => trDate(Date.parse(a.match.kickoff))))) opens.set(d, await loadIddaaOpen(d));
+  const ioOf = (a: Analysis) => opens.get(trDate(Date.parse(a.match.kickoff)))?.[a.match.id];
+  const todo = soon.filter((a) => {
+    const io = ioOf(a);
+    return io && (!seen[a.match.id] || Object.keys(io.l).length > seen[a.match.id].n);
+  });
   if (todo.length && (await takeHistLock())) {
     try {
-      const opens = new Map<string, Awaited<ReturnType<typeof loadIddaaOpen>>>();
       let calls = 0;
       for (const a of todo) {
         const af = afFor(a);
         const fid = af && String(af.id).startsWith("id") ? String(af.id) : null;
         if (!fid) continue; // yurt dışı maçı henüz eşleşmedi: sonra yine bakılır
-        const d = trDate(Date.parse(a.match.kickoff));
-        if (!opens.has(d)) opens.set(d, await loadIddaaOpen(d));
-        const io = opens.get(d)![a.match.id];
-        if (!io) continue; // iddaa açılışı henüz kaydedilmedi
-        if (calls >= maxCalls) break;
-        if (calls > 0) await new Promise((r) => setTimeout(r, 5200));
-        calls++;
-        const pin = await openingOdds(fid).catch(() => null);
-        seen[a.match.id] = now;
+        const io = ioOf(a)!;
+        // önbellekte varsa geçmiş oran isteği yapılmaz
+        const cached = await openingOddsCached(fid);
+        if (cached === undefined) {
+          if (calls >= maxCalls) continue;
+          if (calls > 0) await new Promise((r) => setTimeout(r, 5200));
+          calls++;
+        }
+        const pin = cached !== undefined ? cached : await openingOdds(fid).catch(() => null);
+        seen[a.match.id] = { t: now, n: Object.keys(io.l).length };
         tarandi++;
         if (!pin) continue;
         for (const g of openLineGapsFor(a, io.l, pin.odds)) {
           if (have.has(`${g.id}|${g.key}`)) continue;
           have.add(`${g.id}|${g.key}`);
           const { io: im, fo, ...rest } = g;
-          list.push({ ...rest, at: iso, iddaaOpen: { ...im, at: io.at }, foreignOpen: { ...fo, at: pin.at } });
+          list.push({ ...rest, at: iso, iddaaOpen: { ...im, at: io.k?.[g.key] ?? io.at }, foreignOpen: { ...fo, at: pin.at } });
           yeni++;
           changed = true;
         }

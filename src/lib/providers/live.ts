@@ -3,6 +3,7 @@ import type { MatchProvider } from "./index";
 import { cachedFetch } from "./cache";
 import { NESINE_URL, parseNesine, type NesineEvent, type NesineRaw } from "./nesine";
 import { IDDAA_URL, parseIddaa, type IddaaRaw } from "./iddaa";
+import { mergeIddaaDetail } from "./iddaaDetail";
 import {
   FIXTURES_URL,
   LEAGUES,
@@ -175,6 +176,7 @@ async function buildAll(): Promise<MatchInput[]> {
         ou25: fx.ou25 ?? [1.9, 1.9],
       },
       iddaa: ev.lines,
+      iddaaId: oddsSource === "iddaa.com" ? ev.code : undefined,
       updatedAt,
       warnings: fx.ou25 ? warnings : [...warnings, "Avrupa Alt/Üst 2.5 oranı yok, varsayılan kullanıldı"],
       source: "market",
@@ -199,6 +201,8 @@ async function buildAll(): Promise<MatchInput[]> {
   } catch {
     /* FotMob olmadan devam */
   }
+  // iddaa maç detayından kart ve ek korner çizgileri (zamanlayıcı çeker; yalnız Oran açığı kullanır)
+  await mergeIddaaDetail(all).catch(() => {});
   return all;
 }
 
@@ -249,6 +253,7 @@ export function iddaaMatch(ev: NesineEvent, updatedAt: string, oddsSource: strin
     eloDisagreement: null,
     iddaa: ev.lines.filter((l) => !/^(cor|hcor|acor|card):/.test(l.key)),
     iddaaStat: ev.lines.filter((l) => /^(cor|hcor|acor|card):/.test(l.key)),
+    iddaaId: oddsSource === "iddaa.com" ? ev.code : undefined,
     updatedAt,
     warnings,
     source: "iddaa",
@@ -298,6 +303,7 @@ function eloMatch(f: EloFixture, ev: NesineEvent, updatedAt: string, oddsSource:
     eloDisagreement,
     iddaa: ev.lines.filter((l) => !/^(cor|hcor|acor|card):/.test(l.key)),
     iddaaStat: ev.lines.filter((l) => /^(cor|hcor|acor|card):/.test(l.key)),
+    iddaaId: oddsSource === "iddaa.com" ? ev.code : undefined,
     updatedAt,
     warnings,
     source: "elo",

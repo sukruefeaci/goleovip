@@ -6,7 +6,12 @@ import type { Analysis } from "./types";
  * iddaa açılış oranları: sistem bir maçı bültende ilk gördüğü andaki oranlar (iddaa geçmiş oran vermez).
  * Gün başına tek kayıt: iddaa:open:<gün> → maç → { at, l: seçenek → oran }
  */
-export interface IddaaOpen { at: string; l: Record<string, number> }
+export interface IddaaOpen {
+  at: string;
+  l: Record<string, number>;
+  /** Maç ilk kaydedildikten sonra eklenen seçeneklerin ilk görüldüğü an */
+  k?: Record<string, string>;
+}
 const key = (d: string) => `iddaa:open:${d}`;
 
 export async function recordIddaaOpen(analyses: Analysis[], now = Date.now()): Promise<number> {
@@ -23,9 +28,22 @@ export async function recordIddaaOpen(analyses: Analysis[], now = Date.now()): P
     const cur = (await getJSON<Record<string, IddaaOpen>>(key(d)).catch(() => null)) ?? {};
     let ch = 0;
     for (const a of list) {
-      if (cur[a.match.id]) continue;
+      const all = [...a.match.iddaa, ...(a.match.iddaaStat ?? [])];
+      const ex = cur[a.match.id];
+      if (ex) {
+        // sonradan gelen pazarlar (ör. maç detayından kart çizgileri): ilk görüldükleri oranla eklenir
+        let add = false;
+        for (const x of all)
+          if (ex.l[x.key] === undefined) {
+            ex.l[x.key] = x.odd;
+            (ex.k ??= {})[x.key] = new Date(now).toISOString();
+            add = true;
+          }
+        if (add) ch++;
+        continue;
+      }
       const l: Record<string, number> = {};
-      for (const x of [...a.match.iddaa, ...(a.match.iddaaStat ?? [])]) l[x.key] = x.odd;
+      for (const x of all) l[x.key] = x.odd;
       cur[a.match.id] = { at: new Date(now).toISOString(), l };
       ch++;
     }
