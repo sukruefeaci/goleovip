@@ -798,3 +798,9 @@ details.rest .oa-list, details.rest .match-list, details.rest .lc-list { opacity
 .gp-tbl .h { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .gp-tbl .h small { display: block; font-weight: 600; text-transform: none; letter-spacing: 0; }
 .gp-ol { margin-bottom: 14px; } .gp-ol-h { font-size: 17px; margin: 0 0 6px; }
+.dr-card { background: var(--surface); border: 1px solid var(--line, rgba(160,140,255,.22)); border-radius: 14px; padding: 12px; margin-bottom: 10px; display: grid; gap: 6px; }
+.dr-card.hi { border-color: var(--good, #22c493); box-shadow: 0 0 0 1px var(--good, #22c493) inset; }
+.dr-drop { font-weight: 800; color: #ff5d6c; font-size: 14px; }
+.dr-tbl { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1fr; gap: 4px 8px; font-size: 14px; background: var(--surface-2); border-radius: 12px; padding: 8px 10px; }
+.dr-tbl span { text-align: center; } .dr-tbl .l { text-align: left; color: var(--muted); font-size: 12px; }
+.dr-tbl .h { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }

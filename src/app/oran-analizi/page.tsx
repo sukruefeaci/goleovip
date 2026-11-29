@@ -150,9 +150,10 @@ export default async function OddsAnalysisPage({ searchParams }: { searchParams:
       {banner && <div className="notice">⚠ {banner}</div>}
       <div className="seg oa-switch">
         <Link href="/oran-analizi" className="on">
-          📊 Oran analizi
+          📊 Analiz
         </Link>
-        <Link href="/oran-acigi">🔍 Oran açığı</Link>
+        <Link href="/oran-acigi">🔍 Açık</Link>
+        <Link href="/dusen-oranlar">📉 Düşen</Link>
       </div>
       <div className="page-head">
         <h1>Oran analizi</h1>

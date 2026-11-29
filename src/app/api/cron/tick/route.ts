@@ -14,6 +14,7 @@ import { afKey, syncDay } from "@/lib/providers/apiFootball";
 import { opKey, syncOddsPapi } from "@/lib/providers/oddsPapi";
 import { postPrematchResults, sharePrematchPicks } from "@/lib/tgPre";
 import { recordDonus, settleDonus } from "@/lib/donus";
+import { scanDrops } from "@/lib/drops";
 import { syncIddaaDetails } from "@/lib/iddaaDetailSync";
 import { scanOpenLineGaps, settleOpenLineGaps } from "@/lib/openLineGap";
 import { postGapResults, recordAllGaps, settleAllGaps, shareOddsGaps } from "@/lib/tgGap";
@@ -111,6 +112,7 @@ async function run(): Promise<Record<string, unknown>> {
   // 2) biten maçları sonuçlandır
   if (await gate("iddaa_detay", 10)) await step("iddaa_detay", async () => syncIddaaDetails((await loadAnalyses()).analyses, Date.now()), log);
   if (await gate("acilis_cizgi", 10)) await step("acilis_cizgi_acigi", async () => ({ ...(await scanOpenLineGaps((await loadAnalyses()).analyses, Date.now())), sonuc: (await settleOpenLineGaps(Date.now(), 6000)).filter((p) => typeof p.won === "boolean").length }), log);
+  if (await gate("dusen_oranlar", 15)) await step("dusen_oranlar", async () => scanDrops((await loadAnalyses()).analyses, Date.now()), log);
   if (await gate("sonuclar", 15)) await step("sonuclar", async () => {
     const b = Math.max(3000, Math.min(10000, left() - 30000));
     const [mb, md, cb, cd, ub, ud] = await Promise.all([

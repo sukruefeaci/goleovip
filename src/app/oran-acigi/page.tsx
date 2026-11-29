@@ -129,10 +129,11 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
       {banner && <div className="notice">⚠ {banner}</div>}
       {q.tg && <div className={`notice ${q.tg === "ok" ? "subtle" : ""}`}>{q.tg === "ok" ? "✓ Kanalda paylaşıldı. Maç bitince sonucu otomatik gönderilecek." : `⚠ ${q.tg}`}</div>}
       <div className="seg oa-switch">
-        <Link href="/oran-analizi">📊 Oran analizi</Link>
+        <Link href="/oran-analizi">📊 Analiz</Link>
         <Link href="/oran-acigi" className="on">
-          🔍 Oran açığı
+          🔍 Açık
         </Link>
+        <Link href="/dusen-oranlar">📉 Düşen</Link>
       </div>
       <div className="page-head">
         <h1>Oran açığı</h1>

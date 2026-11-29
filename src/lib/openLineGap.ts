@@ -130,7 +130,7 @@ async function saveOl(list: OpenLineGap[]) {
  * Yaklaşan maçları açılış çizgisine göre tarar (geçmiş oranlar: kotadan yemez, 5 sn kuralı; çalışma başına en çok maxCalls yeni maç),
  * kayıtlıların şimdiki durumunu günceller.
  */
-export async function scanOpenLineGaps(analyses: Analysis[], now = Date.now(), maxCalls = 6): Promise<{ yeni: number; tarandi: number }> {
+export async function scanOpenLineGaps(analyses: Analysis[], now = Date.now(), maxCalls = 8): Promise<{ yeni: number; tarandi: number }> {
   if (!getStore()) return { yeni: 0, tarandi: 0 };
   const afFor = await foreignOddsLookup(now);
   const soon = analyses
