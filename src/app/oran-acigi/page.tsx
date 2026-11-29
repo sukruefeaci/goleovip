@@ -149,12 +149,21 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
           ))}
           {kt.found > 0 && (
             <details className="gp-all">
-              <summary>Bugünkü {kt.found} açığı göster</summary>
+              <summary>
+                Bugünkü {kt.found} açığı göster
+                {(() => {
+                  const td = allGaps.filter((p) => trDate(Date.parse(p.kickoff)) === today);
+                  const cl = td.filter((p) => p.closedAt).length;
+                  return cl ? ` · ${cl} tanesi kapandı` : "";
+                })()}
+              </summary>
               {allGaps
                 .filter((p) => trDate(Date.parse(p.kickoff)) === today)
                 .sort((a, b) => a.kickoff.localeCompare(b.kickoff))
                 .map((p) => {
                   const st = typeof p.won === "boolean" ? (p.won ? "won" : "lost") : Date.parse(p.kickoff) <= Date.now() ? "live" : "wait";
+                  const closed = !!p.closedAt;
+                  const fmtT = (iso: string) => new Date(iso).toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" });
                   return (
                     <div key={`${p.id}|${p.key}`} className={`gp-allrow ${st}`}>
                       <b className="ic">{st === "won" ? "✓" : st === "lost" ? "✗" : st === "live" ? "⏱" : "⏳"}</b>
@@ -168,8 +177,15 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
                         </div>
                         <div className="small">
                           {p.label} · iddaa <b className="gold">{p.odd.toFixed(2)}</b> · {p.book ?? "yurt dışı"} adil {p.fair.toFixed(2)} ·{" "}
-                          <b className="pos">+%{(p.gap * 100).toFixed(1)}</b>
+                          <b className="pos">+%{(p.gap * 100).toFixed(1)}</b> <span className="muted">({fmtT(p.at)}&apos;de bulundu)</span>
                         </div>
+                        {p.cur && (
+                          <div className={`small gp-trk ${closed ? "closed" : "open"}`}>
+                            {closed ? `Kapandı ${fmtT(p.closedAt!)}` : "Hâlâ açık"} · şimdi iddaa {p.cur.odd.toFixed(2)} / adil {p.cur.fair.toFixed(2)} ·{" "}
+                            {p.cur.gap >= 0 ? "+" : "−"}%{Math.abs(p.cur.gap * 100).toFixed(1)}
+                            {p.maxGap !== undefined && p.maxGap > p.gap + 0.001 ? ` · en yüksek +%${(p.maxGap * 100).toFixed(1)}` : ""}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

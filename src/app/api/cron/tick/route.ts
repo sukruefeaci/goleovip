@@ -104,7 +104,7 @@ async function run(): Promise<Record<string, unknown>> {
   if (opKey()) await step("oddspapi", async () => syncOddsPapi((await loadAnalyses()).analyses, Date.now()), log);
   await step("telegram_oran_acigi", async () => shareOddsGaps((await loadAnalyses()).analyses, Date.now()), log);
   if (await gate("acik_sonuc", 10)) await step("telegram_oran_acigi_sonuc", async () => postGapResults(Date.now()), log);
-  if (await gate("acik_kayit", 20)) await step("oran_acigi_kayit", async () => ({ yeni: await recordAllGaps((await loadAnalyses()).analyses, Date.now()), sonuc: (await settleAllGaps(Date.now(), 8000)).filter((p) => typeof p.won === "boolean").length }), log);
+  if (await gate("acik_kayit", 10)) await step("oran_acigi_kayit", async () => ({ yeni: await recordAllGaps((await loadAnalyses()).analyses, Date.now()), sonuc: (await settleAllGaps(Date.now(), 8000)).filter((p) => typeof p.won === "boolean").length }), log);
   await save();
   // 2) biten maçları sonuçlandır
   if (await gate("sonuclar", 15)) await step("sonuclar", async () => {

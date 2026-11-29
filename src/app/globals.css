@@ -781,3 +781,6 @@ details.rest .oa-list, details.rest .match-list, details.rest .lc-list { opacity
 .gp-allrow { display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .gp-allrow .ic { font-size: 18px; text-align: center; }
 .gp-allrow.won .ic { color: var(--good); } .gp-allrow.lost .ic { color: var(--bad); } .gp-allrow.wait .ic, .gp-allrow.live .ic { color: var(--muted); }
+.gp-trk { margin-top: 4px; padding: 4px 8px; border-radius: 8px; display: inline-block; }
+.gp-trk.open { background: rgba(34,196,147,.12); color: var(--good); }
+.gp-trk.closed { background: rgba(245,197,66,.12); color: var(--gold); }
