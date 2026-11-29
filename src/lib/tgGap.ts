@@ -299,7 +299,7 @@ export async function settleGapShared(now = Date.now(), budgetMs = 12000): Promi
   return settleList(LIST_KEY, now, budgetMs);
 }
 
-async function settleList(key: string, now: number, budgetMs: number): Promise<GapShared[]> {
+export async function settleList(key: string, now: number, budgetMs: number): Promise<GapShared[]> {
   const list = (await getJSON<GapShared[]>(key).catch(() => null)) ?? [];
   const open = list.filter((p) => typeof p.won !== "boolean" && Date.parse(p.kickoff) + 115 * 60_000 < now);
   if (!open.length) return list;

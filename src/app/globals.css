@@ -797,3 +797,4 @@ details.rest .oa-list, details.rest .match-list, details.rest .lc-list { opacity
 .gp-tbl span { text-align: center; } .gp-tbl .l { text-align: left; color: var(--muted); font-size: 12px; }
 .gp-tbl .h { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .gp-tbl .h small { display: block; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.gp-ol { margin-bottom: 14px; } .gp-ol-h { font-size: 17px; margin: 0 0 6px; }

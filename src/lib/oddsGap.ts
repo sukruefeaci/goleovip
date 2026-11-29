@@ -50,7 +50,7 @@ const devig3 = (h: [number, number, number]): [number, number, number] => {
 };
 
 /** Çizgili pazar aileleri: iddaa anahtarı öneki → yurt dışı pazarı, dağılım, aday çizgiler, açıklama */
-const FAMILIES: Record<string, { af: keyof AfOdds; dist: "pois" | number; max: number; what: (h: string, a: string) => string }> = {
+export const FAMILIES: Record<string, { af: keyof AfOdds; dist: "pois" | number; max: number; what: (h: string, a: string) => string }> = {
   ou: { af: "ou", dist: "pois", max: 8.5, what: () => "toplam gol" },
   hou: { af: "homeGoals", dist: "pois", max: 6.5, what: (h) => `${h} golü` },
   aou: { af: "awayGoals", dist: "pois", max: 6.5, what: (_, a) => `${a} golü` },

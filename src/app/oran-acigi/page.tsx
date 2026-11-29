@@ -8,7 +8,8 @@ import { inBackground } from "@/lib/background";
 import { currentUser } from "@/lib/auth/current";
 import { isAdmin } from "@/lib/admin";
 import { telegramConfig } from "@/lib/telegram";
-import { shareGapToChannel } from "./actions";
+import { shareGapToChannel, shareOpenLineToChannel } from "./actions";
+import { loadOpenLineGaps } from "@/lib/openLineGap";
 import { gapDaySummary, loadAllGaps, recordAllGaps, sharedGapKeys, shareOddsGaps } from "@/lib/tgGap";
 import { trDate } from "@/lib/tracking";
 
@@ -103,6 +104,13 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
   if (all.length) inBackground(() => recordAllGaps(analyses).catch(() => 0));
   // Tüm açıkların karnesi (paylaşılmayanlar dahil)
   const allGaps = await loadAllGaps().catch(() => []);
+  // Açılış çizgi açıkları: iddaa'nın açtığı ana çizgi ↔ yurt dışının açtığı ana çizgi
+  const olAll = await loadOpenLineGaps().catch(() => []);
+  const olDec = olAll.filter((p) => typeof p.won === "boolean");
+  const olWon = olDec.filter((p) => p.won).length;
+  const olShow = olAll
+    .filter((p) => Date.parse(p.kickoff) > nowMs - 30 * 3600_000)
+    .sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   const today = trDate(Date.now()),
     yday = trDate(Date.now() - 86400_000);
   const kt = gapDaySummary(allGaps, today),
@@ -240,6 +248,100 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
           </p>
         </div>
       )}
+      <div className="card pad gp-ol" id="acilis-cizgi">
+        <h2 className="gp-ol-h">📏 Açılış çizgi açıkları</h2>
+        <p className="muted small" style={{ margin: "0 0 8px" }}>
+          iddaa&apos;nın bir pazarı açtığı <b>ana çizgi</b> ile Pinnacle&apos;ın aynı pazarı açtığı ana çizgi karşılaştırılır (ör. iddaa korneri 10,5&apos;ten,
+          Pinnacle 12,5&apos;ten açtıysa iddaa 10,5 Üst yurt dışına göre çok kolay). Ana çizgi: Alt ile Üst oranının en dengeli olduğu çizgi. En az 1 çizgi fark olan ve iddaa&apos;nın açılış oranı yurt dışının adil oranından yüksek olan tercihler listelenir.
+          {olDec.length > 0 && (
+            <>
+              {" "}
+              Şimdiye kadar{" "}
+              <b className={olWon / olDec.length >= 0.5 ? "pos" : "neg"}>
+                {olWon}/{olDec.length} tuttu (%{Math.round((olWon / olDec.length) * 100)})
+              </b>
+              .
+            </>
+          )}
+        </p>
+        {olShow.length === 0 && <div className="muted small">Şu an açılış çizgi açığı yok. Maçlar 10 dakikada bir açılış oranlarıyla taranıyor.</div>}
+        {olShow.map((p) => {
+          const st = typeof p.won === "boolean" ? (p.won ? "won" : "lost") : Date.parse(p.kickoff) <= nowMs ? "live" : "wait";
+          const still = p.now?.odd !== undefined;
+          return (
+            <div key={`${p.id}|${p.key}`} className={`gp-card ${st}`}>
+              <div className="gp-ch">
+                <span className="small muted">
+                  {kickoffParts(p.kickoff).date} · {kickoffParts(p.kickoff).time} · {p.league}
+                </span>
+                <span className={`gp-st ${st}`}>
+                  {st === "won" ? "✓ Tuttu" : st === "lost" ? "✗ Tutmadı" : st === "live" ? "⏱ Oynanıyor" : "⏳ Bekliyor"}
+                  {p.res ? ` · ${p.res.hg}-${p.res.ag}` : ""}
+                </span>
+              </div>
+              <div className="gp-m">
+                <b>{p.home}</b> – <b>{p.away}</b>
+              </div>
+              <div className="gp-sel">
+                {p.label} @ {p.odd.toFixed(2)}
+                <span className="gp-badge op">{Math.abs(p.diff)} çizgi fark</span>
+              </div>
+              <div className="gp-tbl">
+                <span />
+                <span className="h">
+                  Açılış<small>{p.what}</small>
+                </span>
+                <span className="h">
+                  {st === "wait" ? "Şimdi" : "Son durum"}
+                  <small>{p.now ? new Date(p.now.at).toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" }) : "—"}</small>
+                </span>
+                <span />
+                <span className="l">iddaa çizgisi</span>
+                <span className="gold">{fmtLine(p.iddaaOpen.line)}</span>
+                <span className="gold">{p.now?.iddaa ? fmtLine(p.now.iddaa.line) : "—"}</span>
+                <span />
+                <span className="l">{p.book ?? "Pinnacle"} çizgisi</span>
+                <span>{fmtLine(p.foreignOpen.line)}</span>
+                <span>{p.now?.foreign ? fmtLine(p.now.foreign.line) : "—"}</span>
+                <span />
+                <span className="l">Tercih açığı</span>
+                <span>
+                  <b className={p.gap >= 0 ? "pos" : "neg"}>
+                    {p.gap >= 0 ? "+" : "−"}%{Math.abs(p.gap * 100).toFixed(1)}
+                  </b>
+                </span>
+                <span>
+                  {p.now?.gap !== undefined ? (
+                    <b className={p.now.gap >= 0 ? "pos" : "neg"}>
+                      {p.now.gap >= 0 ? "+" : "−"}%{Math.abs(p.now.gap * 100).toFixed(1)}
+                    </b>
+                  ) : (
+                    "—"
+                  )}
+                </span>
+                <span />
+              </div>
+              <div className="small muted">
+                Yurt dışına göre tutma ihtimali %{Math.round(p.pForeign * 100)} · iddaa açılış Ü {p.iddaaOpen.o.toFixed(2)} / A {p.iddaaOpen.u.toFixed(2)} ·{" "}
+                {p.book ?? "Pinnacle"} açılış Ü {p.foreignOpen.o.toFixed(2)} / A {p.foreignOpen.u.toFixed(2)}
+                {st === "wait" && !still && " · iddaa bu çizgiyi artık vermiyor"}
+              </div>
+              {admin &&
+                st === "wait" &&
+                still &&
+                (sharedSet.has(`${p.id}|${p.key}`) ? (
+                  <div className="gp-shared small">✓ Kanalda paylaşıldı · sonucu otomatik gönderilecek</div>
+                ) : (
+                  <form action={shareOpenLineToChannel} className="gp-share">
+                    <input type="hidden" name="id" value={p.id} />
+                    <input type="hidden" name="key" value={p.key} />
+                    <button className="btn small-btn">📤 Kanalda paylaş</button>
+                  </form>
+                ))}
+            </div>
+          );
+        })}
+      </div>
       <p className="muted small rule-note">
         iddaa&apos;nın oranı ya da çizgisi ile yurt dışı bahis şirketlerinin (Pinnacle, Betfair, Bet365… marjı atılmış) beklentisi arasındaki fark.{" "}
         <b>Açık</b> = iddaa oranı × yurt dışı ihtimali − 1; artıysa iddaa yurt dışının adil oranından yüksek veriyor. <b>📏 Çizgi açığı</b>: iddaa aynı
