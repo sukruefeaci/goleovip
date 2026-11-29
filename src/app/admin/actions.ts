@@ -9,6 +9,8 @@ import { parseKind, postSharedResults, SCOPE_LABEL, shareStatsToChannel, type St
 import { postGapResults, recordAllGaps } from "@/lib/tgGap";
 import { forceSyncOddsPapi } from "@/lib/providers/oddsPapi";
 import { loadAnalyses } from "@/lib/data";
+import { shareManual } from "@/lib/tgManual";
+import { shareDonusNow } from "@/lib/tgDonus";
 
 async function requireAdmin() {
   if (!isAdmin(await currentUser())) redirect("/admin");
@@ -153,4 +155,24 @@ export async function rescanGapsNow() {
   const added = await recordAllGaps(analyses).catch(() => 0);
   if (r.note) back(`Tarama yapılamadı: ${r.note}`, false);
   back(`Yeniden tarandı: ${r.requests ?? 0} istek, ${r.leagues ?? 0} lig, ${r.withOdds ?? 0} maçın yurt dışı oranı hazır, ${added} yeni artı açık bulundu. Oran açığı sayfasına bakabilirsin.`);
+}
+
+/** Elle paylaşım: seçilen maç ve tercihi görselli kanala gönder */
+export async function shareManualNow(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const key = String(formData.get("key") ?? "");
+  const note = String(formData.get("note") ?? "").slice(0, 220);
+  if (!id || !key) back("Önce bir tercih seç.", false);
+  const r = await shareManual((await loadAnalyses()).analyses, id, key, note);
+  if (r.ok) back("Tercih kanalda paylaşıldı. Maç bitince sonucu otomatik gidecek.");
+  else back(`Paylaşılamadı: ${r.error}`, false);
+}
+
+/** Dönüş Bekliyoruz görselini kanalda paylaş */
+export async function shareDonusAdmin() {
+  await requireAdmin();
+  const r = await shareDonusNow((await loadAnalyses()).analyses);
+  if (r.ok) back(`Dönüş Bekliyoruz görseli kanalda paylaşıldı (${r.n} maç).`);
+  else back(`Paylaşılamadı: ${r.error ?? "bilinmeyen hata"}`, false);
 }

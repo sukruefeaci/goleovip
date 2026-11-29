@@ -1,0 +1,125 @@
+import Link from "next/link";
+import AutoRefresh from "@/components/AutoRefresh";
+import { loadAnalyses } from "@/lib/data";
+import { kickoffParts } from "@/lib/format";
+import { loadIddaaOpen } from "@/lib/openOdds";
+import { trDate } from "@/lib/tracking";
+import { loadDonusDay } from "@/lib/donus";
+
+export const dynamic = "force-dynamic";
+
+const OUTS = ["1/2", "2/1"] as const;
+const pct = (x: number) => `%${(x * 100).toFixed(1).replace(".", ",")}`;
+const FILTERS = [
+  { id: "hepsi", label: "Hepsi" },
+  { id: "5", label: "%5+" },
+  { id: "10", label: "%10+" },
+] as const;
+
+type Row = { id: string; home: string; away: string; league: string; kickoff: string; outcome: string; open: number; now: number; drop: number; openAt: string; prob?: number; inDonus: boolean };
+
+export default async function DonusDropsPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
+  const q = await searchParams;
+  const f = FILTERS.some((x) => x.id === q.f) ? q.f! : "hepsi";
+  const min = f === "hepsi" ? 0.0001 : Number(f) / 100;
+  const { analyses, banner } = await loadAnalyses();
+  const now = Date.now();
+  const upcoming = analyses.filter((a) => {
+    const t = Date.parse(a.match.kickoff);
+    return t > now && t <= now + 72 * 3600_000;
+  });
+  const dates = [...new Set(upcoming.map((a) => trDate(Date.parse(a.match.kickoff))))];
+  const [opens, picks] = await Promise.all([
+    Promise.all(dates.map(async (d) => [d, await loadIddaaOpen(d)] as const)).then((x) => new Map(x)),
+    Promise.all(dates.map((d) => loadDonusDay(d).catch(() => null))),
+  ]);
+  const donusSet = new Set(picks.flat().filter((p) => p !== null).map((p) => `${p!.id}|${p!.outcome}`));
+
+  const rows: Row[] = [];
+  for (const a of upcoming) {
+    const io = opens.get(trDate(Date.parse(a.match.kickoff)))?.[a.match.id];
+    if (!io) continue;
+    for (const o of OUTS) {
+      const key = `htft:${o}`;
+      const open = io.l[key];
+      const cur = a.match.iddaa.find((l) => l.key === key)?.odd;
+      if (!open || !cur || cur >= open) continue;
+      rows.push({
+        id: a.match.id, home: a.match.home.name, away: a.match.away.name, league: a.match.league, kickoff: a.match.kickoff, outcome: o, open, now: cur,
+        drop: 1 - cur / open, openAt: io.k?.[key] ?? io.at, prob: a.htft?.find((h) => h.outcome === o)?.prob, inDonus: donusSet.has(`${a.match.id}|${o}`),
+      });
+    }
+  }
+  rows.sort((x, y) => y.drop - x.drop);
+  const shown = rows.filter((r) => r.drop >= min);
+  const hm = (iso: string) => new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+  return (
+    <div className="page-narrow">
+      {banner && <div className="notice">⚠ {banner}</div>}
+      <AutoRefresh seconds={120} />
+      <div className="seg oa-switch">
+        <Link href="/donus">🔄 Dönüş seçimleri</Link>
+        <Link href="/donus/dusen" className="on">
+          📉 Oranı düşenler
+        </Link>
+      </div>
+      <div className="page-head">
+        <h1>1/2 · 2/1 oranı düşenler</h1>
+        <span className="muted small">{rows.length} tercih</span>
+      </div>
+      <p className="muted small rule-note">
+        iddaa&apos;da İY/MS <b>1/2</b> ve <b>2/1</b> oranı, maçın bültende ilk görüldüğü andan bu yana düşen maçlar. Dönüş oranının düşmesi, o maçta
+        dönüş ihtimalinin arttığı yönünde para ya da bilgi geldiğini gösterebilir; kesin tutacağı anlamına gelmez. <b>🔄 Dönüş&apos;te</b> etiketi, maçın
+        günün Dönüş seçimlerinde olduğunu gösterir.
+      </p>
+      <div className="daytabs gp-tabs" role="tablist">
+        {FILTERS.map((x) => (
+          <Link key={x.id} href={x.id === "hepsi" ? "/donus/dusen" : `/donus/dusen?f=${x.id}`} className={x.id === f ? "on" : ""} role="tab" aria-selected={x.id === f}>
+            {x.label}
+          </Link>
+        ))}
+      </div>
+      <div className="oa-list">
+        {shown.map((r) => {
+          const k = kickoffParts(r.kickoff);
+          return (
+            <Link key={`${r.id}|${r.outcome}`} href={`/mac/${r.id}`} className={`dr-card ${r.drop >= 0.1 ? "hi" : ""}`}>
+              <div className="gp-ch">
+                <span className="small muted">
+                  {k.date} · {k.time} · {r.league}
+                </span>
+                <span className="dr-drop">↓ {pct(r.drop)}</span>
+              </div>
+              <div className="gp-m">
+                <b>{r.home}</b> – <b>{r.away}</b>
+              </div>
+              <div className="gp-sel">
+                İY/MS <b style={{ fontSize: 18 }}>{r.outcome}</b>
+                {r.inDonus && <span className="gp-badge op">🔄 Dönüş&apos;te</span>}
+              </div>
+              <div className="dr-tbl">
+                <span />
+                <span className="h">Açılış</span>
+                <span className="h">Şimdi</span>
+                <span className="h">Değişim</span>
+                <span className="l">iddaa</span>
+                <span>{r.open.toFixed(2)}</span>
+                <span className="gold">{r.now.toFixed(2)}</span>
+                <span className="neg">↓ {pct(r.drop)}</span>
+              </div>
+              <div className="small muted">
+                Açılış {hm(r.openAt)}
+                {r.prob !== undefined ? ` · Model olasılığı ${pct(r.prob)}` : ""}
+              </div>
+            </Link>
+          );
+        })}
+        {!shown.length && <div className="card pad empty">Şu an bu ölçütte oranı düşen 1/2 ya da 2/1 yok.</div>}
+      </div>
+      <p className="muted small" style={{ marginTop: 16 }}>
+        iddaa açılış oranı: sistemin maçı bültende ilk gördüğü andaki oran (maçtan en çok 3 gün önce). Şimdi: son bülten (birkaç dakikada bir).
+      </p>
+    </div>
+  );
+}

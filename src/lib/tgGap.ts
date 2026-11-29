@@ -326,7 +326,7 @@ export async function settleList(key: string, now: number, budgetMs: number): Pr
 }
 
 /** Listeyi en güncel kayıtla birleştirip kaydeder (bu arada eklenen paylaşımlar kaybolmasın) */
-async function saveMerged(list: GapShared[], key = LIST_KEY) {
+export async function saveMerged(list: GapShared[], key = LIST_KEY) {
   const latest = (await getJSON<GapShared[]>(key).catch(() => null)) ?? [];
   const k = (p: GapShared) => `${p.id}|${p.key}|${p.at}`;
   const mine = new Map(list.map((p) => [k(p), p]));
@@ -459,7 +459,7 @@ export function gapDaySummary(list: GapShared[], date: string) {
   return { found: day.length, decided: decided.length, won, profit };
 }
 
-function statLine(p: GapShared): string {
+export function statLine(p: GapShared): string {
   const r = p.res;
   if (!r) return "";
   if (/^(cor|hcor|acor):/.test(p.key) && typeof r.hc === "number") return `Korner ${r.hc}-${r.ac} (toplam ${r.hc + (r.ac ?? 0)})`;
@@ -467,7 +467,7 @@ function statLine(p: GapShared): string {
   return "";
 }
 
-function gapResultCard(p: GapShared) {
+function gapResultCard(p: GapShared, tag: "acik" | "manual" = "acik") {
   const won = !!p.won;
   const color = won ? C.good : "#ff5d6c";
   const extra = statLine(p);
@@ -481,7 +481,7 @@ function gapResultCard(p: GapShared) {
         div({ fontSize: 38, fontWeight: 700, marginLeft: 16 }, "goleo"),
         div({ fontSize: 24, fontWeight: 700, background: C.gold, color: "#1a1240", borderRadius: 10, padding: "4px 12px", marginLeft: 10 }, "VIP"),
       ),
-      div({ fontSize: 26, fontWeight: 700, color: C.muted }, "ORAN AÇIĞI SONUCU"),
+      div({ fontSize: 26, fontWeight: 700, color: C.muted }, tag === "manual" ? "GÜNÜN TERCİHİ SONUCU" : "ORAN AÇIĞI SONUCU"),
     ),
     div({ fontSize: 26, color: C.muted, marginTop: 30 }, p.league),
     div(
@@ -495,9 +495,12 @@ function gapResultCard(p: GapShared) {
       { marginTop: 26, alignItems: "center", justifyContent: "space-between", padding: "24px 30px", borderRadius: 26, border: `3px solid ${color}`, background: won ? "rgba(34,196,147,0.14)" : "rgba(255,93,108,0.14)" },
       div(
         { flexDirection: "column", maxWidth: 760 },
-        div({ fontSize: 26, color: C.muted }, "Oran açığı tercihi"),
+        div({ fontSize: 26, color: C.muted }, tag === "manual" ? "Günün tercihi" : "Oran açığı tercihi"),
         div({ fontSize: 46, fontWeight: 700, marginTop: 4 }, p.label),
-        div({ fontSize: 26, color: C.muted, marginTop: 6 }, `iddaa ${p.odd.toFixed(2)} · ${p.book ?? "yurt dışı"} adil ${p.fair.toFixed(2)} · açık ${sign(p.gap)}`),
+        div(
+          { fontSize: 26, color: C.muted, marginTop: 6 },
+          p.fair > 0 ? `iddaa ${p.odd.toFixed(2)} · ${p.book ?? "yurt dışı"} adil ${p.fair.toFixed(2)} · açık ${sign(p.gap)}` : `iddaa ${p.odd.toFixed(2)}`,
+        ),
       ),
       div({ fontSize: 58, fontWeight: 700, color }, won ? "KAZANDI" : "KAYBETTİ"),
     ),
@@ -506,9 +509,9 @@ function gapResultCard(p: GapShared) {
   );
 }
 
-export async function renderGapResult(p: GapShared): Promise<Buffer> {
+export async function renderGapResult(p: GapShared, tag: "acik" | "manual" = "acik"): Promise<Buffer> {
   const { ImageResponse } = await import("next/og");
-  const res = new ImageResponse(gapResultCard(p), { width: 1200, height: 660, fonts: await loadFonts() });
+  const res = new ImageResponse(gapResultCard(p, tag), { width: 1200, height: 660, fonts: await loadFonts() });
   return Buffer.from(await res.arrayBuffer());
 }
 

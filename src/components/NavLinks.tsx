@@ -4,13 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const ITEMS = [
-  { href: "/", label: "Maçlar", icon: "⚽", match: (p: string) => p === "/" || p.startsWith("/mac/") },
-  { href: "/secki", label: "Seçki", icon: "⭐", match: (p: string) => p.startsWith("/secki") },
-  { href: "/uclu", label: "Üçlü", icon: "🤝", match: (p: string) => p.startsWith("/uclu") },
-  { href: "/canli", label: "Canlı", icon: "🔴", match: (p: string) => p.startsWith("/canli") },
-  { href: "/kupon", label: "Kupon", icon: "🎟️", match: (p: string) => p.startsWith("/kupon") },
+  { href: "/oran-acigi", label: "Oran açığı", icon: "🔍", match: (p: string) => p === "/" || p.startsWith("/oran-acigi") },
+  { href: "/dusen-oranlar", label: "Düşen oranlar", icon: "📉", match: (p: string) => p.startsWith("/dusen-oranlar") },
+  { href: "/oran-analizi", label: "Oran analizi", icon: "📊", match: (p: string) => p.startsWith("/oran-analizi") },
   { href: "/donus", label: "Dönüş", icon: "🔄", match: (p: string) => p.startsWith("/donus") },
-  { href: "/oran-analizi", label: "Oranlar", icon: "📊", match: (p: string) => p.startsWith("/oran-analizi") || p.startsWith("/oran-acigi") || p.startsWith("/dusen-oranlar") },
+  { href: "/kupon", label: "Kupon", icon: "🎟️", match: (p: string) => p.startsWith("/kupon") },
   { href: "/ai", label: "AI", icon: "🧠", match: (p: string) => p.startsWith("/ai"), topOnly: true },
   { href: "/nasil-calisir", label: "Bilgi", icon: "📘", match: (p: string) => p.startsWith("/nasil-calisir"), topOnly: true },
 ];

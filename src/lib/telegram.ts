@@ -66,6 +66,9 @@ export async function telegramSettings(): Promise<TelegramSettings> {
     await setJSON(SETTINGS_KEY, v).catch(() => {});
     await setTelegramEnabled(true).catch(() => {});
   }
+  // Canlı ve maç önü paylaşımları siteden kaldırıldı: her zaman kapalı
+  v.liveEnabled = false;
+  v.pre = { ...v.pre, enabled: false };
   settingsMemo = { at: Date.now(), v };
   return v;
 }

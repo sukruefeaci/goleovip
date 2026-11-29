@@ -148,13 +148,6 @@ export default async function OddsAnalysisPage({ searchParams }: { searchParams:
   return (
     <div className="page-narrow">
       {banner && <div className="notice">⚠ {banner}</div>}
-      <div className="seg oa-switch">
-        <Link href="/oran-analizi" className="on">
-          📊 Analiz
-        </Link>
-        <Link href="/oran-acigi">🔍 Açık</Link>
-        <Link href="/dusen-oranlar">📉 Düşen</Link>
-      </div>
       <div className="page-head">
         <h1>Oran analizi</h1>
         <span className="muted small">{histCount.toLocaleString("tr-TR")} geçmiş maç</span>

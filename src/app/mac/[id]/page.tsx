@@ -56,8 +56,8 @@ function SnapshotView({ e }: { e: SnapEntry }) {
   const won = r?.pickWon;
   return (
     <>
-      <Link href="/" className="back">
-        ‹ Tüm maçlar
+      <Link href="/oran-acigi" className="back">
+        ‹ Oran açığı
       </Link>
       <section className="board">
         <span className="chip">{e.league}</span>
@@ -133,8 +133,8 @@ export default async function MatchPage({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <Link href="/" className="back">
-        ‹ Tüm maçlar
+      <Link href="/oran-acigi" className="back">
+        ‹ Oran açığı
       </Link>
       {tg && <div className={`notice ${tg === "ok" ? "subtle" : ""}`}>{tg === "ok" ? "✓ Maç önü tercihi kanalda paylaşıldı." : `⚠ ${tg}`}</div>}
       {canShare && (

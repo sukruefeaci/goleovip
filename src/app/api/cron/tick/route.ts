@@ -15,6 +15,7 @@ import { opKey, syncOddsPapi } from "@/lib/providers/oddsPapi";
 import { postPrematchResults, sharePrematchPicks } from "@/lib/tgPre";
 import { recordDonus, settleDonus } from "@/lib/donus";
 import { scanDrops } from "@/lib/drops";
+import { postManualResults } from "@/lib/tgManual";
 import { syncIddaaDetails } from "@/lib/iddaaDetailSync";
 import { scanOpenLineGaps, settleOpenLineGaps } from "@/lib/openLineGap";
 import { postGapResults, recordAllGaps, settleAllGaps, shareOddsGaps } from "@/lib/tgGap";
@@ -107,6 +108,7 @@ async function run(): Promise<Record<string, unknown>> {
   if (opKey()) await step("oddspapi", async () => syncOddsPapi((await loadAnalyses()).analyses, Date.now()), log);
   await step("telegram_oran_acigi", async () => shareOddsGaps((await loadAnalyses()).analyses, Date.now()), log);
   if (await gate("acik_sonuc", 10)) await step("telegram_oran_acigi_sonuc", async () => postGapResults(Date.now()), log);
+  if (await gate("elle_sonuc", 10)) await step("elle_paylasim_sonuc", async () => postManualResults(Date.now()), log);
   if (await gate("acik_kayit", 10)) await step("oran_acigi_kayit", async () => ({ yeni: await recordAllGaps((await loadAnalyses()).analyses, Date.now()), sonuc: (await settleAllGaps(Date.now(), 8000)).filter((p) => typeof p.won === "boolean").length }), log);
   await save();
   // 2) biten maçları sonuçlandır

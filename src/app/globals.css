@@ -804,3 +804,10 @@ details.rest .oa-list, details.rest .match-list, details.rest .lc-list { opacity
 .dr-tbl { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1fr; gap: 4px 8px; font-size: 14px; background: var(--surface-2); border-radius: 12px; padding: 8px 10px; }
 .dr-tbl span { text-align: center; } .dr-tbl .l { text-align: left; color: var(--muted); font-size: 12px; }
 .dr-tbl .h { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.mn-search { display: flex; gap: 8px; margin: 8px 0; } .mn-search input { flex: 1; min-width: 0; }
+.mn-list { display: grid; gap: 6px; } .mn-match { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); color: inherit; text-decoration: none; }
+.mn-sel { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); margin-bottom: 8px; }
+.mn-pick { display: grid; gap: 8px; } .mn-grp { border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px 8px; margin: 0; }
+.mn-grp legend { font-size: 12px; font-weight: 800; color: var(--muted); padding: 0 4px; }
+.mn-opt { display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 14px; } .mn-opt span:first-of-type { flex: 1; }
+.mn-note { display: grid; gap: 4px; } .mn-note textarea { width: 100%; }

@@ -123,6 +123,12 @@ export default async function DonusPage({ searchParams }: { searchParams: Promis
   return (
     <div className="page-narrow">
       {banner && <div className="notice">⚠ {banner}</div>}
+      <div className="seg oa-switch">
+        <Link href="/donus" className="on">
+          🔄 Dönüş seçimleri
+        </Link>
+        <Link href="/donus/dusen">📉 Oranı düşenler</Link>
+      </div>
       <div className="page-head">
         <h1>🔄 Dönüş</h1>
         <AutoRefresh seconds={60} />

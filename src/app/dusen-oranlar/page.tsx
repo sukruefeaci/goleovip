@@ -74,13 +74,6 @@ export default async function DropsPage({ searchParams }: { searchParams: Promis
   return (
     <div className="page-narrow">
       <AutoRefresh seconds={300} />
-      <div className="seg oa-switch">
-        <Link href="/oran-analizi">📊 Analiz</Link>
-        <Link href="/oran-acigi">🔍 Açık</Link>
-        <Link href="/dusen-oranlar" className="on">
-          📉 Düşen
-        </Link>
-      </div>
       <div className="page-head">
         <h1>Düşen oranlar</h1>
         <span className="muted small">{at ? `Son tarama ${at}` : "Henüz tarama yok"}</span>

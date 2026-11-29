@@ -4,14 +4,16 @@ import { getStore } from "@/lib/auth/store";
 import { isTelegramEnabled, telegramConfig, telegramSettings } from "@/lib/telegram";
 import { KIND_LABEL, parseKind, SCOPE_LABEL, sharedStats, type StatsKind, type StatsScope } from "@/lib/tgStats";
 import { gapLastResult } from "@/lib/tgGap";
-import { rescanGapsNow, clearChannelNow, sendGapResultsNow, toggleChannel, saveGapSettings, savePreSettings, saveSettings, sendPreResultsNow, sendResultsNow, shareStats, toggleTelegram } from "./actions";
+import { rescanGapsNow, clearChannelNow, sendGapResultsNow, toggleChannel, saveGapSettings, shareDonusAdmin, shareStats } from "./actions";
+import { donusShared } from "@/lib/tgDonus";
+import ManualShare from "./ManualShare";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120; // yeniden tarama ~30 istek sürebilir
 
 const SCOPES = Object.keys(SCOPE_LABEL) as StatsScope[];
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; d?: string; t?: string }> }) {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; d?: string; t?: string; q?: string; mac?: string }> }) {
   const user = await currentUser();
   if (!isAdmin(user)) {
     return (
@@ -34,12 +36,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     );
   }
 
-  const { ok, err, d, t } = await searchParams;
-  const kind: StatsKind = parseKind(t);
+  const { ok, err, d, t, q, mac } = await searchParams;
+  const pk = parseKind(t);
+  const kind: StatsKind = pk === "canli" || pk === "mac" ? "acik" : pk;
   const scope: StatsScope = d && d in SCOPE_LABEL ? (d as StatsScope) : "bugun";
   const cfg = telegramConfig();
   const tracking = !!getStore();
   const gapLast = await gapLastResult();
+  const donusDone = cfg ? await donusShared().catch(() => false) : false;
   const [enabled, st, set] = await Promise.all([isTelegramEnabled(), tracking ? sharedStats(scope, Date.now(), kind).catch((e) => (console.error("Admin istatistik:", e), null)) : Promise.resolve(null), telegramSettings()]);
   const p = st?.pnl;
 
@@ -55,12 +59,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <section className="card pad adm">
           <h2 className="card-title">📢 Kanal paylaşımları</h2>
           <p className="muted small" style={{ marginTop: 0 }}>
-            Kanala otomatik giden paylaşımları buradan tek dokunuşla aç/kapat. Kapalı olanın sonuç (kazandı/kaybetti) mesajları da gitmez.
+            Kanala otomatik giden oran açığı paylaşımını buradan aç/kapat. Kapalıyken sonuç (kazandı/kaybetti) mesajları da gitmez. Dönüş ve günün tercihi paylaşımlarını aşağıdan elle yaparsın.
           </p>
           {(
             [
-              ["canli", "🔴 Canlı tahminler", set.liveEnabled],
-              ["mac", "⚽ Maç önü tahminler", set.pre.enabled],
               ["acik", "🔍 Oran açıkları", set.gap.enabled],
             ] as [string, string, boolean][]
           ).map(([k, label, on]) => {
@@ -90,94 +92,22 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </section>
       )}
 
-      <section className="card pad adm">
-        <h2 className="card-title">Telegram paylaşımı</h2>
-        {!cfg ? (
-          <p className="muted small">Telegram ayarlı değil (TELEGRAM_BOT_TOKEN ve TELEGRAM_CHAT_ID). /kurulum sayfasından kontrol edebilirsin.</p>
-        ) : (
-          <>
-            <div className="adm-status">
-              <span className={`adm-dot ${enabled ? "on" : "off"}`} aria-hidden />
-              <b>{enabled ? "Açık" : "Durduruldu"}</b>
-              <span className="muted small">
-                {enabled
-                  ? `Kazanma olasılığı ≥ %${set.minProb}, oran ≥ ${set.minOdd.toFixed(2)}; iki paylaşım arası en az ${set.cooldownMin} dk.${set.results ? " Sonuçlar da paylaşılır." : ""}`
-                  : "Canlı sekmesi açılsa bile kanala hiçbir tahmin gönderilmez."}
-              </span>
-            </div>
-            <form action={toggleTelegram}>
-              <input type="hidden" name="on" value={enabled ? "0" : "1"} />
-              <button className={`btn ${enabled ? "danger" : "primary"} block`}>{enabled ? "⏸ Paylaşımı durdur" : "▶ Paylaşımı başlat"}</button>
-            </form>
-
-            <form action={saveSettings} className="adm-form">
-              <h3 className="sk-tier">Paylaşım ayarları</h3>
-              <label>
-                <span>En az kazanma olasılığı (%)</span>
-                <input name="minProb" type="number" inputMode="numeric" min={50} max={95} step={1} defaultValue={set.minProb} required />
-              </label>
-              <label>
-                <span>En düşük canlı oran</span>
-                <input name="minOdd" type="number" inputMode="decimal" min={1.01} max={10} step={0.01} defaultValue={set.minOdd.toFixed(2)} required />
-              </label>
-              <label>
-                <span>İki paylaşım arası en az (dakika)</span>
-                <input name="cooldownMin" type="number" inputMode="numeric" min={0} max={600} step={1} defaultValue={set.cooldownMin} required />
-              </label>
-              <label className="adm-check">
-                <input name="results" type="checkbox" defaultChecked={set.results} />
-                <span>Paylaşılan tahminin sonucunu (✅ kazandı / ❌ kaybetti) görsel ve metinle kanala gönder</span>
-              </label>
-              <button className="btn primary block">💾 Ayarları kaydet</button>
-              <p className="muted small" style={{ margin: 0 }}>
-                Not: 1.50 ve üstü oranlarda %70+ olasılık nadirdir; eşiği düşürürsen kanal daha sık paylaşır. Değişiklik bir sonraki taramada (en geç 5
-                dk) geçerli olur.
-              </p>
-            </form>
-            <form action={sendResultsNow} style={{ marginTop: 10 }}>
-              <button className="btn block">📨 Bekleyen canlı sonuçları şimdi gönder</button>
-            </form>
-          </>
-        )}
-      </section>
+      {cfg && <ManualShare q={q} mac={mac} />}
 
       {cfg && (
-        <section className="card pad adm">
-          <h2 className="card-title">⚽ Maç önü paylaşımı</h2>
+        <section className="card pad adm" id="donus">
+          <h2 className="card-title">🔄 Dönüş paylaşımı</h2>
           <p className="muted small" style={{ marginTop: 0 }}>
-            Maçlar sisteminin tercihi, maça belirlediğin süre kala ve şartları geçerse görsel kartla kanala gider; maç bitince sonucu da paylaşılır.
-            Yukarıdaki "Paylaşımı durdur" bunu da durdurur.
+            Bugünün Dönüş seçimlerini tek görselde &quot;DÖNÜŞ BEKLİYORUZ&quot; başlığıyla kanalda paylaşır. Günde bir kez.
           </p>
-          <form action={savePreSettings} className="adm-form" style={{ borderTop: 0, paddingTop: 0, marginTop: 0 }}>
-            <label className="adm-check">
-              <input name="enabled" type="checkbox" defaultChecked={set.pre.enabled} />
-              <span>Maç önü tahminleri kanalda paylaş</span>
-            </label>
-            <label>
-              <span>En az kazanma olasılığı (%)</span>
-              <input name="minProb" type="number" inputMode="numeric" min={50} max={95} step={1} defaultValue={set.pre.minProb} required />
-            </label>
-            <label>
-              <span>En düşük oran</span>
-              <input name="minOdd" type="number" inputMode="decimal" min={1.01} max={10} step={0.01} defaultValue={set.pre.minOdd.toFixed(2)} required />
-            </label>
-            <label>
-              <span>İki paylaşım arası en az (dakika)</span>
-              <input name="cooldownMin" type="number" inputMode="numeric" min={0} max={600} step={1} defaultValue={set.pre.cooldownMin} required />
-            </label>
-            <label>
-              <span>Maça en çok kaç saat kala</span>
-              <input name="hoursBefore" type="number" inputMode="numeric" min={1} max={36} step={1} defaultValue={set.pre.hoursBefore} required />
-            </label>
-            <label className="adm-check">
-              <input name="results" type="checkbox" defaultChecked={set.pre.results} />
-              <span>Maç bitince sonucu (✅ kazandı / ❌ kaybetti) görsel ve metinle gönder</span>
-            </label>
-            <button className="btn primary block">💾 Maç önü ayarlarını kaydet</button>
+          <form action={shareDonusAdmin}>
+            <button className="btn primary block" disabled={donusDone}>
+              {donusDone ? "✓ Bugün paylaşıldı" : "📤 Dönüş Bekliyoruz görselini paylaş"}
+            </button>
           </form>
-          <form action={sendPreResultsNow} style={{ marginTop: 10 }}>
-            <button className="btn block">📨 Bekleyen maç önü sonuçlarını şimdi gönder</button>
-          </form>
+          <p className="muted small" style={{ marginBottom: 0 }}>
+            Seçimleri ve oranı düşen 1/2 · 2/1 maçlarını <a href="/donus">Dönüş</a> sayfasında görebilirsin.
+          </p>
         </section>
       )}
 
@@ -186,7 +116,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <h2 className="card-title">🔍 Oran açığı paylaşımı</h2>
           <p className="muted small" style={{ marginTop: 0 }}>
             iddaa oranı yurt dışının (Pinnacle) adil oranının üstüne çıkınca &quot;ORAN AÇIĞI YAKALANDI&quot; görseli kanala gider. Her maç-seçenek bir kez,
-            en büyük açık önce. Yukarıdaki &quot;Paylaşımı durdur&quot; bunu da durdurur.
+            en büyük açık önce. Üstteki &quot;Kanal paylaşımları&quot; düğmesiyle de açılıp kapanır.
           </p>
           <form action={saveGapSettings} className="adm-form" style={{ borderTop: 0, paddingTop: 0, marginTop: 0 }}>
             <label className="adm-check">
@@ -244,7 +174,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           kontrol et, sonra kanalda paylaş.
         </p>
         <div className="daytabs sk-tabs" role="tablist">
-          {(["canli", "mac", "acik", "aciktum"] as StatsKind[]).map((k) => (
+          {(["acik", "aciktum"] as StatsKind[]).map((k) => (
             <a key={k} href={`/admin?d=${scope}&t=${k}`} className={k === kind ? "on" : ""} role="tab" aria-selected={k === kind}>
               {k === "canli" ? "🔴" : k === "mac" ? "⚽" : k === "acik" ? "🔍" : "📋"} {KIND_LABEL[k]}
             </a>
