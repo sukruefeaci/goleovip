@@ -79,7 +79,7 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
   const sharedSet = admin ? await sharedGapKeys().catch(() => new Set<string>()) : new Set<string>();
   const back = `/oran-acigi${q.min || q.cizgi ? `?${new URLSearchParams(Object.fromEntries(Object.entries({ min: q.min, cizgi: q.cizgi }).filter(([, v]) => v)) as Record<string, string>)}` : ""}`;
   const nowMs = Date.now();
-  const min = MINS.includes(Number(q.min) as (typeof MINS)[number]) ? Number(q.min) : 3;
+  const min = MINS.includes(Number(q.min) as (typeof MINS)[number]) ? Number(q.min) : 0;
   const onlyLine = q.cizgi === "1";
   const { analyses, banner } = await loadAnalyses();
   // Yurt dışı oranlar: API-Football (bugün, yarın, öbür gün UTC) — varsa; yoksa Football-Data
@@ -147,6 +147,38 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
               </b>
             </div>
           ))}
+          {kt.found > 0 && (
+            <details className="gp-all">
+              <summary>Bugünkü {kt.found} açığı göster</summary>
+              {allGaps
+                .filter((p) => trDate(Date.parse(p.kickoff)) === today)
+                .sort((a, b) => a.kickoff.localeCompare(b.kickoff))
+                .map((p) => {
+                  const st = typeof p.won === "boolean" ? (p.won ? "won" : "lost") : Date.parse(p.kickoff) <= Date.now() ? "live" : "wait";
+                  return (
+                    <div key={`${p.id}|${p.key}`} className={`gp-allrow ${st}`}>
+                      <b className="ic">{st === "won" ? "✓" : st === "lost" ? "✗" : st === "live" ? "⏱" : "⏳"}</b>
+                      <div>
+                        <div className="small muted">
+                          {kickoffParts(p.kickoff).time} · {p.league}
+                        </div>
+                        <div>
+                          <b>{p.home}</b> – <b>{p.away}</b>
+                          {p.res ? <span className="gold"> {p.res.hg}-{p.res.ag}</span> : null}
+                        </div>
+                        <div className="small">
+                          {p.label} · iddaa <b className="gold">{p.odd.toFixed(2)}</b> · {p.book ?? "yurt dışı"} adil {p.fair.toFixed(2)} ·{" "}
+                          <b className="pos">+%{(p.gap * 100).toFixed(1)}</b>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              <p className="muted small" style={{ margin: "8px 0 0" }}>
+                Oranlar açığın ilk görüldüğü andaki oranlardır; sonradan oran değiştiyse aşağıdaki güncel listede görünmeyebilir.
+              </p>
+            </details>
+          )}
           <p className="muted small" style={{ margin: "6px 0 0" }}>
             Kanalda paylaşılsın paylaşılmasın, sistemin bulduğu her artı açık ilk görüldüğü andaki oranla kaydedilir; maç bitince sonuçlanır.
           </p>

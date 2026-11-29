@@ -776,3 +776,8 @@ details.rest .oa-list, details.rest .match-list, details.rest .lc-list { opacity
 .gp-share .btn { padding: 8px 16px; font-size: 14px; }
 .gp-shared { margin-top: 8px; color: var(--good); font-weight: 700; }
 .dn-share { margin-bottom: 14px; }
+.gp-all { margin-top: 8px; }
+.gp-all summary { cursor: pointer; font-weight: 700; color: var(--brand-2, #a78bfa); padding: 6px 0; }
+.gp-allrow { display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.gp-allrow .ic { font-size: 18px; text-align: center; }
+.gp-allrow.won .ic { color: var(--good); } .gp-allrow.lost .ic { color: var(--bad); } .gp-allrow.wait .ic, .gp-allrow.live .ic { color: var(--muted); }
