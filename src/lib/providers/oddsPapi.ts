@@ -89,14 +89,20 @@ async function opGet<T>(path: string): Promise<T | null> {
   const d = await store.incr(dayKey(), 2 * 86400).catch(() => DAY_BUDGET_OF() + 1);
   if (m > MONTH_BUDGET_OF() || d > DAY_BUDGET_OF()) return null; // kota korunur
   const sep = path.includes("?") ? "&" : "?";
-  const res = await fetch(`${BASE}${path}${sep}apiKey=${encodeURIComponent(key)}`, { cache: "no-store", signal: AbortSignal.timeout(25000) });
-  if (!res.ok) {
+  // uç nokta hız sınırı (429 RATE_LIMITED): istenen süre kadar bekleyip en çok 3 kez dene
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${BASE}${path}${sep}apiKey=${encodeURIComponent(key)}`, { cache: "no-store", signal: AbortSignal.timeout(25000) });
+    if (res.ok) return (await res.json()) as T;
     const body = await res.text().catch(() => "");
+    if (res.status === 429 && /RATE_LIMITED/.test(body) && attempt < 3) {
+      const ms = Number(/"retryMs"\s*:\s*(\d+)/.exec(body)?.[1]) || 0;
+      await new Promise((r) => setTimeout(r, Math.min(5000, Math.max(1500, ms + 300)) * (attempt + 1)));
+      continue;
+    }
     // plan değiştiyse (ör. şirket artık yok): plan bilgisini bir sonraki çalışmada yeniden oku
     if (res.status === 403) await setJSON(PLAN_KEY, null).catch(() => {});
     throw new Error(`OddsPapi ${res.status}: ${body.slice(0, 200)}`);
   }
-  return (await res.json()) as T;
 }
 
 type RawFixture = {
@@ -206,8 +212,24 @@ export async function forceSyncOddsPapi(analyses: Analysis[], now = Date.now()) 
 }
 let FORCE_FX = false;
 
+const SYNC_LOCK = "op:synclock";
 export async function syncOddsPapi(analyses: Analysis[], now = Date.now(), maxCalls?: number) {
   if (!opKey() || !getStore()) return { requests: 0, note: "anahtar yok" };
+  // aynı anda iki tarama olmasın (zamanlayıcı + admin): kilit 3 dk; zorla taramada beklenir
+  const store = getStore()!;
+  for (let w = 0; ; w++) {
+    if ((await store.incr(SYNC_LOCK, 180).catch(() => 1)) === 1) break;
+    if (!FORCE_FX || w >= 20) return { requests: 0, note: "başka bir tarama sürüyor" };
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  try {
+    return await syncLocked(analyses, now, maxCalls);
+  } finally {
+    await store.reset(SYNC_LOCK).catch(() => {});
+  }
+}
+
+async function syncLocked(analyses: Analysis[], now: number, maxCalls?: number) {
   await setJSON(LAST_KEY, { at: new Date(now).toISOString(), running: true }).catch(() => {});
   try {
     await loadPlan();
@@ -268,8 +290,14 @@ async function syncInner(analyses: Analysis[], now: number, maxCalls: number) {
   const book = PLAN.book;
   for (let i = 0; i < maxCalls && due.length; i++) {
     const batch = due.splice(0, 5);
-    if (i > 0) await new Promise((r) => setTimeout(r, 1100)); // uç nokta sınırı: 1 sn
-    const raw = await opGet<RawOddsFixture[] | RawOddsFixture>(`/odds-by-tournaments?tournamentIds=${batch.join(",")}&bookmaker=${encodeURIComponent(book)}`);
+    if (i > 0) await new Promise((r) => setTimeout(r, 1400)); // uç nokta sınırı: 1 sn
+    let raw: RawOddsFixture[] | RawOddsFixture | null;
+    try {
+      raw = await opGet<RawOddsFixture[] | RawOddsFixture>(`/odds-by-tournaments?tournamentIds=${batch.join(",")}&bookmaker=${encodeURIComponent(book)}`);
+    } catch (e) {
+      if (/REQUEST_LIMIT_EXCEEDED|403/.test((e as Error).message)) throw e;
+      continue; // bu grup atlanır, tarama sürer
+    }
     if (!raw) break;
     requests++;
     for (const fx of Array.isArray(raw) ? raw : [raw]) {
