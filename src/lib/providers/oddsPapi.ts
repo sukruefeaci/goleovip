@@ -31,7 +31,7 @@ const FX_REFRESH_MS = 12 * 3600_000; // sayfa tetikleyicisi için (en uzun aral�
 /** Tercih sırası: plana göre hangisi açıksa o kullanılır (ücretli planlarda Pinnacle "pinnacle+30" adıyla gelir) */
 const BOOK_PREF = ["pinnacle", "pinnacle+30", "betfair-ex", "bet365"];
 const BOOK_LABEL: Record<string, string> = { pinnacle: "Pinnacle", "pinnacle+30": "Pinnacle", "betfair-ex": "Betfair Borsası", bet365: "Bet365" };
-const PLAN_KEY = "op:plan";
+const PLAN_KEY = "op:plan:v2"; // v2: ücretli plana geçişte eski önbellek kullanılmasın
 
 /** Plan bilgisi: izin verilen en iyi şirket ve aylık istek limiti; /v4/account (kotadan yemez), 6 saatte bir kontrol */
 async function loadPlan(): Promise<Plan> {
@@ -92,6 +92,8 @@ async function opGet<T>(path: string): Promise<T | null> {
   const res = await fetch(`${BASE}${path}${sep}apiKey=${encodeURIComponent(key)}`, { cache: "no-store", signal: AbortSignal.timeout(25000) });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
+    // plan değiştiyse (ör. şirket artık yok): plan bilgisini bir sonraki çalışmada yeniden oku
+    if (res.status === 403) await setJSON(PLAN_KEY, null).catch(() => {});
     throw new Error(`OddsPapi ${res.status}: ${body.slice(0, 200)}`);
   }
   return (await res.json()) as T;
