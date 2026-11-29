@@ -280,7 +280,7 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
                 {p.label} @ {p.odd.toFixed(2)}
                 <span className="gp-badge op">{Math.abs(p.diff)} çizgi fark</span>
               </div>
-              <div className="gp-tbl">
+              <div className="gp-tbl ol3">
                 <span />
                 <span className="h">
                   Açılış<small>{p.what}</small>
@@ -289,15 +289,39 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
                   {st === "wait" ? "Şimdi" : "Son durum"}
                   <small>{p.now ? new Date(p.now.at).toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" }) : "—"}</small>
                 </span>
-                <span />
                 <span className="l">iddaa çizgisi</span>
-                <span className="gold">{fmtLine(p.iddaaOpen.line)}</span>
-                <span className="gold">{p.now?.iddaa ? fmtLine(p.now.iddaa.line) : "—"}</span>
-                <span />
+                <span className="gold">
+                  {fmtLine(p.iddaaOpen.line)}
+                  <small className="ol-odds">
+                    Ü {p.iddaaOpen.o.toFixed(2)} · A {p.iddaaOpen.u.toFixed(2)}
+                  </small>
+                </span>
+                <span className="gold">
+                  {p.now?.iddaa ? fmtLine(p.now.iddaa.line) : "—"}
+                  {p.now?.iddaa && (
+                    <small className="ol-odds">
+                      Ü {p.now.iddaa.o.toFixed(2)} · A {p.now.iddaa.u.toFixed(2)}
+                    </small>
+                  )}
+                </span>
                 <span className="l">{p.book ?? "Pinnacle"} çizgisi</span>
-                <span>{fmtLine(p.foreignOpen.line)}</span>
-                <span>{p.now?.foreign ? fmtLine(p.now.foreign.line) : "—"}</span>
-                <span />
+                <span>
+                  {fmtLine(p.foreignOpen.line)}
+                  <small className="ol-odds">
+                    Ü {p.foreignOpen.o.toFixed(2)} · A {p.foreignOpen.u.toFixed(2)}
+                  </small>
+                </span>
+                <span>
+                  {p.now?.foreign ? fmtLine(p.now.foreign.line) : "—"}
+                  {p.now?.foreign && (
+                    <small className="ol-odds">
+                      Ü {p.now.foreign.o.toFixed(2)} · A {p.now.foreign.u.toFixed(2)}
+                    </small>
+                  )}
+                </span>
+                <span className="l">Tercih oranı</span>
+                <span className="gold">{p.odd.toFixed(2)}</span>
+                <span className="gold">{p.now?.odd ? p.now.odd.toFixed(2) : "—"}</span>
                 <span className="l">Tercih açığı</span>
                 <span>
                   <b className={p.gap >= 0 ? "pos" : "neg"}>
@@ -313,12 +337,11 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
                     "—"
                   )}
                 </span>
-                <span />
               </div>
               <div className="small muted">
-                Yurt dışına göre tutma ihtimali %{Math.round(p.pForeign * 100)} · iddaa açılış Ü {p.iddaaOpen.o.toFixed(2)} / A {p.iddaaOpen.u.toFixed(2)} ·{" "}
-                {p.book ?? "Pinnacle"} açılış Ü {p.foreignOpen.o.toFixed(2)} / A {p.foreignOpen.u.toFixed(2)}
-                {st === "wait" && !still && " · iddaa bu çizgiyi artık vermiyor"}
+                Yurt dışına göre tutma ihtimali %{Math.round(p.pForeign * 100)}
+                {st === "wait" && p.now && !still && " · iddaa bu çizgiyi artık vermiyor"}
+                {st === "wait" && !p.now && " · şimdiki durum bir sonraki kontrolde (10 dk) gelir"}
               </div>
               {admin &&
                 st === "wait" &&

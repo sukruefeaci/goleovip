@@ -143,8 +143,8 @@ export async function scanOpenLineGaps(analyses: Analysis[], now = Date.now(), m
   const iso = new Date(now).toISOString();
   let changed = false;
 
-  // 1) kayıtlıların şimdiki durumu
-  const byId = new Map(soon.map((a) => [a.match.id, a]));
+  // 1) kayıtlıların şimdiki durumu (başlamamış tüm maçlar)
+  const byId = new Map(analyses.filter((a) => Date.parse(a.match.kickoff) > now).map((a) => [a.match.id, a]));
   for (const p of list) {
     const a = byId.get(p.id);
     if (!a) continue;
@@ -161,6 +161,11 @@ export async function scanOpenLineGaps(analyses: Analysis[], now = Date.now(), m
       at: iso,
     };
     changed = true;
+  }
+  // geçmiş oran çekimi uzun sürebilir: şimdiki durum hemen kaydedilir (süre dolarsa kaybolmasın)
+  if (changed) {
+    await saveOl(list);
+    changed = false;
   }
 
   // 2) yeni maçlar: açılış oranlarıyla karşılaştır
