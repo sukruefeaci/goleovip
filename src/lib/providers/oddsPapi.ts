@@ -203,20 +203,24 @@ function matchFixture(list: OpFixture[], m: { home: string; away: string; kickof
  * maxCalls: bu çalışmada en çok kaç oran isteği (her biri 5 lig).
  */
 /** Admin: tüm ligleri hemen yeniden tara (yenileme aralıklarına bakmadan); günlük/aylık bütçe yine korunur */
-export async function forceSyncOddsPapi(analyses: Analysis[], now = Date.now()) {
+export async function forceSyncOddsPapi(analyses: Analysis[], now = Date.now(), deadline?: number) {
   if (!opKey() || !getStore()) return { requests: 0, note: "anahtar yok" };
   await setJSON(PLAN_KEY, null).catch(() => {});
   await loadPlan();
   const odds = await getJSON<OddsState>(ODDS_KEY).catch(() => null);
   if (odds) await setJSON(ODDS_KEY, { ...odds, tAt: {} });
   FORCE_FX = true;
+  DEADLINE = deadline ?? 0;
   try {
     return await syncOddsPapi(analyses, now, big() ? 30 : 4);
   } finally {
     FORCE_FX = false;
+    DEADLINE = 0;
   }
 }
 let FORCE_FX = false;
+/** Zorla taramada bu ana kadar (ms) istek yapılır; süre dolmadan sonuç kaydedilsin */
+let DEADLINE = 0;
 
 const SYNC_LOCK = "op:synclock";
 export async function syncOddsPapi(analyses: Analysis[], now = Date.now(), maxCalls?: number) {
@@ -225,7 +229,7 @@ export async function syncOddsPapi(analyses: Analysis[], now = Date.now(), maxCa
   const store = getStore()!;
   for (let w = 0; ; w++) {
     if ((await store.incr(SYNC_LOCK, 180).catch(() => 1)) === 1) break;
-    if (!FORCE_FX || w >= 20) return { requests: 0, note: "başka bir tarama sürüyor" };
+    if (!FORCE_FX || w >= 20 || (DEADLINE && Date.now() > DEADLINE - 60_000)) return { requests: 0, note: "başka bir tarama sürüyor, biraz sonra tekrar dene" };
     await new Promise((r) => setTimeout(r, 3000));
   }
   try {
@@ -292,9 +296,11 @@ async function syncInner(analyses: Analysis[], now: number, maxCalls: number) {
     // önce hiç çekilmemiş ligler, sonra maçı en yakın olanlar, sonra maç sayısı
     .sort((x, y) => Number(!!odds.tAt[x[0]]) - Number(!!odds.tAt[y[0]]) || (soonest.get(x[0]) ?? 0) - (soonest.get(y[0]) ?? 0) || y[1] - x[1])
     .map(([tid]) => tid);
-  let fetched = 0;
+  let fetched = 0,
+    scanned = 0;
   const book = PLAN.book;
   for (let i = 0; i < maxCalls && due.length; i++) {
+    if (DEADLINE && Date.now() > DEADLINE) break; // süre doldu: kalan ligler bir sonraki taramada
     const batch = due.splice(0, 5);
     if (i > 0) await new Promise((r) => setTimeout(r, 1400)); // uç nokta sınırı: 1 sn
     let raw: RawOddsFixture[] | RawOddsFixture | null;
@@ -314,6 +320,7 @@ async function syncInner(analyses: Analysis[], now: number, maxCalls: number) {
       }
     }
     for (const tid of batch) odds.tAt[tid] = new Date(now).toISOString();
+    scanned += batch.length;
   }
   // başlamış maçların oranlarını at (kayıt küçük kalsın)
   for (const id of Object.keys(odds.odds)) {
@@ -321,7 +328,7 @@ async function syncInner(analyses: Analysis[], now: number, maxCalls: number) {
     if (!f || Date.parse(f.kickoff) < now - 3 * 3600_000) delete odds.odds[id];
   }
   await setJSON(ODDS_KEY, odds);
-  return { requests, fixtures: list.length, matched, leagues: count.size, waiting: due.length, withOdds: Object.keys(odds.odds).length, fetched };
+  return { requests, fixtures: list.length, matched, leagues: count.size, scanned, waiting: due.length, withOdds: Object.keys(odds.odds).length, fetched };
 }
 
 let memo: { at: number; data: { v: 1; fx: Record<string, AfFixture>; odds: Record<string, AfOdds>; page: number; total: number } | null } | null = null;

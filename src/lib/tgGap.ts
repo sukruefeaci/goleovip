@@ -371,7 +371,7 @@ export const loadAllGaps = async () => (await getJSON<GapShared[]>(ALL_KEY).catc
  * Sistemin bulduğu her artı açığı (kanalda paylaşılsın paylaşılmasın) ilk görüldüğü andaki oranlarla kaydeder.
  * Her maç-seçenek bir kez. Maç bitince settleAllGaps ile sonuçlanır.
  */
-export async function recordAllGaps(analyses: Analysis[], now = Date.now()): Promise<number> {
+export async function recordAllGaps(analyses: Analysis[], now = Date.now(), opts: { open?: boolean } = {}): Promise<number> {
   if (!getStore()) return 0;
   const afFor = await foreignOddsLookup(now);
   const soon = analyses.filter((a) => {
@@ -438,7 +438,7 @@ export async function recordAllGaps(analyses: Analysis[], now = Date.now()): Pro
   // 3) açılış oranları: iddaa ilk görülen + Pinnacle açılış (geçmiş oranlar; 5 sn kuralı, çalışma başına en çok 6 maç)
   await recordIddaaOpen(soon, now).catch(() => 0);
   const needOpen = list.filter((p) => p.open === undefined && Date.parse(p.kickoff) > now);
-  if (needOpen.length && (await takeHistLock())) {
+  if (opts.open !== false && needOpen.length && (await takeHistLock())) {
     try {
       const byId = new Map(soon.map((a) => [a.match.id, a]));
       const opens = new Map<string, Awaited<ReturnType<typeof loadIddaaOpen>>>();

@@ -4,9 +4,10 @@ import { getStore } from "@/lib/auth/store";
 import { isTelegramEnabled, telegramConfig, telegramSettings } from "@/lib/telegram";
 import { KIND_LABEL, parseKind, SCOPE_LABEL, sharedStats, type StatsKind, type StatsScope } from "@/lib/tgStats";
 import { gapLastResult } from "@/lib/tgGap";
-import { rescanGapsNow, clearChannelNow, sendGapResultsNow, toggleChannel, saveGapSettings, shareDonusAdmin, shareStats } from "./actions";
+import { clearChannelNow, sendGapResultsNow, toggleChannel, saveGapSettings, shareDonusAdmin, shareStats } from "./actions";
 import { donusShared } from "@/lib/tgDonus";
 import ManualShare from "./ManualShare";
+import RescanButton from "./RescanButton";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120; // yeniden tarama ~30 istek sürebilir
@@ -149,9 +150,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </label>
             <button className="btn primary block">💾 Oran açığı ayarlarını kaydet</button>
           </form>
-          <form action={rescanGapsNow} style={{ marginTop: 10 }}>
-            <button className="btn primary block">🔄 Oran açıklarını şimdi yeniden tara</button>
-          </form>
+          <div style={{ marginTop: 10 }}>
+            <RescanButton />
+          </div>
           <form action={sendGapResultsNow} style={{ marginTop: 10 }}>
             <button className="btn block">📨 Sonuçlanan oran açıklarını şimdi gönder</button>
           </form>

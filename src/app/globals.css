@@ -828,3 +828,13 @@ a.gp-m { color: inherit; text-decoration: none; display: block; }
 .gp-sumr { display: grid; justify-items: end; gap: 2px; text-align: right; } .gp-sumr small { font-size: 12px; font-weight: 700; }
 .gp-opp { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); background: var(--surface-2); border-radius: 10px; padding: 6px 10px; width: fit-content; }
 .gp-opp b { color: var(--gold, #f5c542); font-size: 14px; } .gp-opp.won .small { color: var(--good, #22c493); font-weight: 700; } .gp-opp.lost .small { color: #ff5d6c; font-weight: 700; }
+.rs-over { position: fixed; inset: 0; z-index: 100; background: rgba(5, 4, 14, .78); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 16px; }
+.rs-box { position: relative; width: min(420px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 26px 20px 20px; display: grid; gap: 12px; justify-items: center; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.rs-title { font-size: 20px; }
+.rs-spin { width: 54px; height: 54px; border-radius: 50%; border: 5px solid rgba(255,255,255,.12); border-top-color: var(--brand, #7c5cff); animation: rs-rot .9s linear infinite; }
+@keyframes rs-rot { to { transform: rotate(360deg); } }
+.rs-x { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 16px; cursor: pointer; }
+.rs-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.rs-nums div { background: var(--surface-2); border-radius: 14px; padding: 12px 4px; display: grid; gap: 2px; }
+.rs-nums b { font-size: 28px; } .rs-nums span { font-size: 12px; color: var(--muted); }
+.rs-err { color: #ff8a96; margin: 0; }
