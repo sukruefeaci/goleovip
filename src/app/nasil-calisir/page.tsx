@@ -3,72 +3,63 @@ export default function HowItWorks() {
     <div className="prose">
       <h2>Nasıl çalışır?</h2>
       <p>
-        Site üç ayrı sistemle tahmin yapar. Her biri kazanma olasılığını kendi yöntemiyle hesaplar ve kendi sonuçlarına bakarak
-        düzeltir: <b>%70 diyorsa gerçekte %70 tutsun</b> diye.
+        goleo VIP, iddaa oranlarını yurt dışındaki en keskin bahis piyasasıyla (Pinnacle) karşılaştırır. Amaç tahmin satmak değil, iddaa&apos;nın
+        oranının ya da çizgisinin piyasadan <b>ayrıştığı</b> yerleri göstermek ve sonuçlarını dürüstçe takip etmektir.
       </p>
 
       <h3>Sekmeler</h3>
       <ul>
         <li>
-          <b>⚽ Maçlar:</b> maç öncesi model. Her maç için oranı 1.50 ve üstü seçenekler içinden kazanma olasılığı en yüksek tek tercih.
+          <b>🔍 Oran açığı:</b> iddaa oranının yurt dışının marjı atılmış adil oranından yüksek olduğu tercihler. Açık = iddaa oranı × yurt dışı
+          ihtimali − 1. Bulunan her açık; açılış, bulunduğu an ve şimdiki oranla kaydedilir, maç bitince sonuçlanır. Kartlarda tercihin tersi ve
+          oranı da görünür. <b>📏 Çizgi açığı</b>: iddaa aynı oranı yurt dışından daha kolay bir çizgide veriyor. <b>Açılış çizgi açığı</b>:
+          iddaa bir pazarı (ör. korner) yurt dışından farklı ana çizgiden açmış.
         </li>
         <li>
-          <b>⭐ Seçki:</b> üç sistemin şartı geçen tercihleri, ayrı ayrı.
+          <b>📉 Düşen oranlar:</b> Pinnacle&apos;da açılıştan bu yana fiyatı belirgin düşen tercihler (bilgili para ya da haber işareti) ve
+          iddaa&apos;nın bu düşüşü takip edip etmediği. Alt ligler ve pazar türüne (sonuç, gol, korner, kart) göre süzülebilir.
         </li>
         <li>
-          <b>🤝 Üçlü:</b> aynı tercihe üç sistemin de %65+ olasılık verdiği anlar (maç oynanırken oluşur).
+          <b>📊 Oran analizi:</b> geçmişte aynı oranlarla oynanmış binlerce maçta en çok tutan tercih.
         </li>
         <li>
-          <b>🔴 Canlı:</b> oynanan maçlarda tempo, skor, kalan süre ve maç öncesi analize göre canlı tercih.
+          <b>🔄 Dönüş:</b> her gün İY/MS 1/2 · 2/1 olma ihtimali en yüksek 5 maç ve 1/X · 2/X olma ihtimali en yüksek 5 maç. <b>Oranı
+          düşenler</b>: iddaa&apos;da 1/2 ve 2/1 oranı düşen maçlar.
         </li>
         <li>
-          <b>📊 Oranlar:</b> geçmişte aynı oranlarla oynanmış binlerce maçta en çok tutan tercih.
+          <b>🎟️ Kupon:</b> yüksek olasılıklı tercihlerden kupon.
         </li>
-        <li>
-          <b>🎟️ Kupon:</b> yüksek olasılıklı tercihlerden kupon. <b>🔄 Dönüş:</b> her gün İY/MS 1/2 · 2/1 olma ihtimali en yüksek 5 maç ve 1/X · 2/X olma ihtimali en yüksek 5 maç (yüksek oranlı, sonuçları gün gün takip edilir).</li>
         <li>
           <b>🧠 Yapay zeka (üst çubuk):</b> sistemlerin ne öğrendiği, ne kadar dürüst olduğu ve kendini geliştirme önerileri.
-        </li>
-      </ul>
-
-      <h3>Etiketler</h3>
-      <ul>
-        <li>
-          <b>Güçlü:</b> oran 1.50+ ve kazanma olasılığı %70+.
-        </li>
-        <li>
-          <b>Orta:</b> oran 1.50+ ve kazanma olasılığı %60–69.
-        </li>
-        <li>
-          <b>Aday:</b> şartın altında ama o günün en olası tercihleri. Her gün en az 10 maç görünsün diye eklenir.
         </li>
       </ul>
 
       <h3>Veriler</h3>
       <ul>
         <li>
-          <b>Avrupa piyasası</b> (Football-Data): büyük liglerde düşük marjlı oranlar, en güvenilir referans.
+          <b>Pinnacle</b> (OddsPapi üzerinden): maç sonucu, gol, ilk yarı, takım golleri, korner ve kart oranları; açılış oranları dahil.
         </li>
         <li>
-          <b>ClubElo:</b> Avrupa kupaları ve diğer liglerde takım güç puanı.
+          <b>iddaa:</b> tüm bülten ve maç detayındaki korner / kart çizgileri. iddaa oranları Nesine, Misli, Bilyoner, Oley ve tüm iddaa
+          sitelerinde aynıdır.
         </li>
         <li>
-          <b>iddaa:</b> tüm bülten; başka referansı olmayan maçlarda iddaa'nın marjı atılmış oranları kullanılır.
+          <b>Football-Data ve ClubElo:</b> büyük liglerde Avrupa piyasası oranları ve takım güç puanları.
         </li>
         <li>
-          <b>FotMob:</b> sakat/cezalı oyuncular, canlı istatistik (xG, şut) ve maç sonuçları.
+          <b>FotMob:</b> maç sonuçları ve istatistikler (korner, kart, ilk yarı skoru).
         </li>
       </ul>
 
-      <h3>Model</h3>
+      <h3>Hesap</h3>
       <p>
-        Oranlardan marj atılarak adil olasılık bulunur, bunlara uyan gol beklentileri (Poisson) hesaplanır. Takım istatistiği olan
-        maçlarda %70 piyasa, %30 istatistik harmanlanır. Tüm seçenekler (Alt/Üst, KG, İlk Yarı, İY/MS…) skor dağılımından çıkar.
-        Sonuçlandıkça her sistem tercih türüne, duruma ve olasılık aralığına göre kendini düzeltir.
+        Yurt dışı oranlarından marj atılarak adil olasılık bulunur. Yurt dışında birebir aynı seçenek varsa doğrudan kullanılır (
+        <b>doğrudan</b>); yoksa yurt dışının diğer çizgilerinden gol, korner ve kart dağılımı kurulup hesaplanır (<b>türetilmiş</b>).
+        Türetilmiş değerler doğrudan olanlardan daha az kesindir.
       </p>
       <p className="muted">
-        Önemli: iddaa oranı zaten bir olasılık söyler. Oran 1.50 ise iddaa'ya göre olasılık ~%62 civarıdır. Bu yüzden 1.50 ve üstü
-        oranlarda dürüst %70+ olasılık nadirdir; sistem bunu yapay olarak şişirmez. Site bilgi amaçlıdır, kazanç garantisi vermez.
+        Önemli: açık, tek maçta değil uzun vadede avantaj demektir; açık bulunan tercih de kaybedebilir. Site bilgi amaçlıdır, kazanç garantisi
+        vermez. 18 yaş altı kullanamaz.
       </p>
     </div>
   );

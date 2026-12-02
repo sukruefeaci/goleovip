@@ -7,7 +7,7 @@ import NavLinks from "@/components/NavLinks";
 import { isAdmin } from "@/lib/admin";
 
 export const metadata: Metadata = {
-  title: "goleo VIP — maç değerleme",
+  title: "goleo VIP — oran açığı",
   description: "iddaa oranlarını Avrupa piyasası ve istatistik modeliyle karşılaştırır, otomatik kupon oluşturur.",
 };
 

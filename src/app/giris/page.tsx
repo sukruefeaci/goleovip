@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <span className="brand-mark">G</span>
           <div>
             <h1>Tekrar hoş geldin</h1>
-            <p className="muted">Maç analizlerini ve kupon oluşturucuyu görmek için giriş yap.</p>
+            <p className="muted">Oran açıklarını, düşen oranları ve Dönüş seçimlerini görmek için giriş yap.</p>
           </div>
         </div>
         <LoginForm next={safe} />

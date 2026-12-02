@@ -13,7 +13,7 @@ export default async function RegisterPage() {
           <span className="brand-mark">G</span>
           <div>
             <h1>Hesap oluştur</h1>
-            <p className="muted">Ücretsiz kaydol; maç değerlemeleri ve otomatik kupon oluşturucu açılsın.</p>
+            <p className="muted">Ücretsiz kaydol; oran açıkları, düşen oranlar ve Dönüş seçimleri açılsın.</p>
           </div>
         </div>
         <RegisterForm />
