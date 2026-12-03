@@ -9,6 +9,8 @@ import { parseKind, postSharedResults, SCOPE_LABEL, shareStatsToChannel, type St
 import { postGapResults, recordAllGaps } from "@/lib/tgGap";
 import { forceSyncOddsPapi } from "@/lib/providers/oddsPapi";
 import { loadAnalyses } from "@/lib/data";
+import { setupWebhook } from "@/lib/asistan/bot";
+import { newLinkCode, unlinkChat, webhookSecret } from "@/lib/asistan/memory";
 import { shareLiveManual, shareManual } from "@/lib/tgManual";
 import { shareDonusNow } from "@/lib/tgDonus";
 
@@ -176,4 +178,25 @@ export async function shareDonusAdmin() {
   const r = await shareDonusNow((await loadAnalyses()).analyses);
   if (r.ok) back(`Dönüş Bekliyoruz görseli kanalda paylaşıldı (${r.n} maç).`);
   else back(`Paylaşılamadı: ${r.error ?? "bilinmeyen hata"}`, false);
+}
+
+/** Kişisel asistan: Telegram webhook'unu kur ve bağlama kodu üret */
+export async function setupAsistan() {
+  await requireAdmin();
+  const { headers } = await import("next/headers");
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  const secret = await webhookSecret(true);
+  const r = await setupWebhook(`${proto}://${host}`, secret!);
+  if (!r.ok) back(`Asistan kurulamadı: ${r.error}`, false);
+  const code = await newLinkCode();
+  redirect(`/admin?asistan=${encodeURIComponent(`${code}|${r.bot ?? ""}`)}#asistan`);
+}
+
+/** Kişisel asistan bağlantısını kaldır */
+export async function unlinkAsistan() {
+  await requireAdmin();
+  await unlinkChat();
+  back("Asistan bağlantısı kaldırıldı.");
 }

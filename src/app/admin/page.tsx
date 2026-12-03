@@ -4,9 +4,11 @@ import { getStore } from "@/lib/auth/store";
 import { isTelegramEnabled, telegramConfig, telegramSettings } from "@/lib/telegram";
 import { KIND_LABEL, parseKind, SCOPE_LABEL, sharedStats, type StatsKind, type StatsScope } from "@/lib/tgStats";
 import { gapLastResult } from "@/lib/tgGap";
-import { clearChannelNow, sendGapResultsNow, toggleChannel, saveGapSettings, shareDonusAdmin, shareStats } from "./actions";
+import { setupAsistan, unlinkAsistan, clearChannelNow, sendGapResultsNow, toggleChannel, saveGapSettings, shareDonusAdmin, shareStats } from "./actions";
 import { donusShared } from "@/lib/tgDonus";
 import ManualShare from "./ManualShare";
+import { linkedChat } from "@/lib/asistan/memory";
+import { geminiKey } from "@/lib/asistan/bot";
 import RescanButton from "./RescanButton";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +16,7 @@ export const maxDuration = 120; // yeniden tarama ~30 istek sürebilir
 
 const SCOPES = Object.keys(SCOPE_LABEL) as StatsScope[];
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; d?: string; t?: string; q?: string; mac?: string; canli?: string }> }) {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; d?: string; t?: string; q?: string; mac?: string; canli?: string; asistan?: string }> }) {
   const user = await currentUser();
   if (!isAdmin(user)) {
     return (
@@ -37,7 +39,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     );
   }
 
-  const { ok, err, d, t, q, mac, canli } = await searchParams;
+  const { ok, err, d, t, q, mac, canli, asistan } = await searchParams;
   const pk = parseKind(t);
   const kind: StatsKind = pk === "canli" || pk === "mac" ? "acik" : pk;
   const scope: StatsScope = d && d in SCOPE_LABEL ? (d as StatsScope) : "bugun";
@@ -45,6 +47,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const tracking = !!getStore();
   const gapLast = await gapLastResult();
   const donusDone = cfg ? await donusShared().catch(() => false) : false;
+  const asLinked = await linkedChat();
+  const hasGemini = !!geminiKey();
   const [enabled, st, set] = await Promise.all([isTelegramEnabled(), tracking ? sharedStats(scope, Date.now(), kind).catch((e) => (console.error("Admin istatistik:", e), null)) : Promise.resolve(null), telegramSettings()]);
   const p = st?.pnl;
 
@@ -90,6 +94,35 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               uygulamasından elle silebilirsin. Botun kanalda &quot;Mesajları sil&quot; yetkisi olmalı.
             </p>
           </form>
+        </section>
+      )}
+
+      {cfg && (
+        <section className="card pad adm" id="asistan">
+          <h2 className="card-title">🤖 Kişisel asistan (Telegram)</h2>
+          <p className="muted small" style={{ marginTop: 0 }}>
+            Sana özel Telegram asistanı: istediğin zaman kupon yapar, söylediğin tercihleri hatırlar, kuponların sonuçlarından öğrenir ve &quot;şu maçı şu
+            tercihten paylaş&quot; dediğinde kanalda paylaşır.
+          </p>
+          <div className="adm-status">
+            <span className={`adm-dot ${asLinked ? "on" : "off"}`} aria-hidden />
+            <b>{asLinked ? `Bağlı${asLinked.name ? ` · ${asLinked.name}` : ""}` : "Bağlı değil"}</b>
+            <span className={`small ${hasGemini ? "pos" : "neg"}`}>{hasGemini ? "Yapay zekâ anahtarı var" : "GEMINI_API_KEY eksik (Vercel ortam değişkeni)"}</span>
+          </div>
+          {asistan && (
+            <div className="notice subtle" style={{ marginTop: 10 }}>
+              Telegram&apos;da {asistan.split("|")[1] ? <b>@{asistan.split("|")[1]}</b> : "botuna"} şunu yaz (15 dakika geçerli):<br />
+              <code style={{ fontSize: 20 }}>/bagla {asistan.split("|")[0]}</code>
+            </div>
+          )}
+          <form action={setupAsistan} style={{ marginTop: 10 }}>
+            <button className="btn primary block">{asLinked ? "🔁 Yeniden kur / yeni kod al" : "🤖 Asistanı kur ve bağlama kodu al"}</button>
+          </form>
+          {asLinked && (
+            <form action={unlinkAsistan} style={{ marginTop: 8 }}>
+              <button className="btn block">Bağlantıyı kaldır</button>
+            </form>
+          )}
         </section>
       )}
 

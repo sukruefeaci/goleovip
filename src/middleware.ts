@@ -3,7 +3,7 @@ import { authSecret, SESSION_COOKIE, verifySession } from "@/lib/auth/session";
 
 /** Giriş yapmamış kullanıcılar yalnız giriş, kayıt ve "Nasıl çalışır?" sayfalarını görebilir */
 // /api/cron kendi gizli anahtarını denetler (oturum gerekmez)
-const PUBLIC = ["/giris", "/kayit", "/nasil-calisir", "/kurulum", "/api/cron"];
+const PUBLIC = ["/giris", "/kayit", "/nasil-calisir", "/kurulum", "/api/cron", "/api/telegram/asistan"];
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

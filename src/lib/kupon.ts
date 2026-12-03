@@ -131,7 +131,7 @@ export async function ensureKupons(analyses: Analysis[], now = Date.now(), force
   return day;
 }
 
-async function settleLeg(l: KuponLeg): Promise<boolean> {
+export async function settleLeg(l: KuponLeg): Promise<boolean> {
   if (typeof l.won === "boolean" || l.won === null) return false;
   if (Date.parse(l.kickoff) + 115 * 60_000 > Date.now()) return false;
   const e = (await loadDay(trDate(Date.parse(l.kickoff))).catch(() => [])).find((x) => x.id === l.id);
