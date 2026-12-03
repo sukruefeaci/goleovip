@@ -573,7 +573,7 @@ export async function postGapResults(now = Date.now(), force = false, max = 3): 
     const set = (await telegramSettings()).gap;
     if (!set.enabled || set.results === false) return "oran açığı sonuç paylaşımı kapalı";
   }
-  const list = await settleGapShared(now);
+  const list = await settleGapShared(now, 25_000); // birikmiş sonuçlar için geniş süre
   const ready = list.filter((p) => typeof p.won === "boolean" && !p.resultSentAt).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   let sent = 0;
   for (const p of ready) {

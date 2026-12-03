@@ -288,7 +288,7 @@ export async function shareLiveManual(iddaaId: number, key: string, note?: strin
 export async function postManualResults(now = Date.now(), max = 3): Promise<number | string> {
   const cfg = telegramConfig();
   if (!cfg || !getStore()) return "Telegram ayarlı değil";
-  const list = (await settleList(MANUAL_KEY, now, 8000)) as ManualShared[];
+  const list = (await settleList(MANUAL_KEY, now, 20_000)) as ManualShared[];
   const ready = list.filter((p) => typeof p.won === "boolean" && !p.resultSentAt).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   let sent = 0;
   for (const p of ready) {
