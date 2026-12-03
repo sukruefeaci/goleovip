@@ -5,7 +5,7 @@ import { webhookSecret } from "@/lib/asistan/memory";
 
 export const dynamic = "force-dynamic";
 // araç çağıran yapay zekâ turu ve veri okuma: Telegram'a hemen 200 dönülür, iş arka planda sürer
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /** Telegram webhook: yalnız gizli başlık doğruysa kabul edilir */
 export async function POST(req: NextRequest) {

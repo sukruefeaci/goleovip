@@ -116,3 +116,18 @@ export async function ssResult(e: { home: string; away: string; kickoff: string 
     cards: finished ? inc.filter((x) => x.is_card).length : undefined,
   };
 }
+
+/** Takımın son biten maçları (en yeni önce): bot ve asistan için */
+export async function teamRecent(name: string, limit = 5): Promise<{ team: string; matches: { date: string; home: string; away: string; score: string; competition?: string }[] } | null> {
+  for (const slug of slugCandidates(name)) {
+    const d = await get<{ team?: { name?: string }; matches?: (SsMatch & { competition?: string })[] }>(`/team/?sport=football&slug=${encodeURIComponent(slug)}&limit=30`, 15 * 60_000);
+    const list = (d?.matches ?? []).filter((m) => m.status === "finished" && m.home_score != null && m.time);
+    if (!list.length || youth(d?.team?.name ?? "", name)) continue;
+    list.sort((a, b) => (b.time ?? "").localeCompare(a.time ?? ""));
+    return {
+      team: d?.team?.name ?? name,
+      matches: list.slice(0, limit).map((m) => ({ date: m.time!.slice(0, 10), home: m.home ?? "", away: m.away ?? "", score: `${m.home_score}-${m.away_score}`, competition: m.competition })),
+    };
+  }
+  return null;
+}

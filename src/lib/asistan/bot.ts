@@ -1,3 +1,4 @@
+import { setJSON } from "../auth/store";
 import { firstSeen, linkedChat, loadHistory, saveHistory, setLinkedChat, useLinkCode, type Turn } from "./memory";
 import { notesText, resetCtx, runTool, TOOL_DECLS } from "./tools";
 
@@ -25,6 +26,7 @@ Görevlerin:
 2) Kanalda paylaşmak: kullanıcı "şu maçı şu tercihten paylaş" derse önce mac_ara ile maçı bul, sonra secenekler ile doğru anahtarı seç ve kanalda_paylas'ı çağır. Birden fazla maç ya da tercih uyuyorsa paylaşmadan önce hangisi olduğunu sor. Paylaşımdan sonra sonucu bildir.
 3) Öğrenmek: kullanıcı kalıcı bir tercih ya da kural söylerse ("kart koyma", "akşam maçlarını seviyorum") hafizaya_yaz ile kaydet ve kuponlarda uygula (dışlamaları kupon_yap'ın haric/sadece alanlarıyla). Karne sorulursa karne aracını kullan; öğrenme katsayılarını sade dille anlat.
 4) Oran açıkları sorulursa oran_aciklari aracını kullan.
+5) Biten maçların skoru sorulursa mac_sonucu aracını kullan (kaynak SportScore; cevabın sonuna "Powered by SportScore" yaz). Gereksiz araç çağırma; bir araç sonuç vermezse kullanıcıya bunu söyle.
 Kazanç garantisi verme; ihtimalleri olduğu gibi söyle. Tahmin isteklerinde yalnız araçların verdiği veriye dayan.
 Kullanıcının kalıcı notları (hafıza):
 ${notes}`;
@@ -121,9 +123,13 @@ export async function handleUpdate(u: { update_id?: number; message?: { chat?: {
   void typing(chatId);
   const tick = setInterval(() => void typing(chatId), 4500);
   try {
-    await tgSend(chatId, await answer(String(chatId), q));
+    // sessiz kalmasın: 100 sn'de bitmezse haber ver (Vercel işlemi daha sonra kesebilir)
+    const reply = await Promise.race([answer(String(chatId), q), new Promise<string>((_, rej) => setTimeout(() => rej(new Error("zaman aşımı (100 sn). Soruyu biraz daha kısa/net sorar mısın?")), 100_000))]);
+    await tgSend(chatId, reply);
   } catch (e) {
-    await tgSend(chatId, `⚠️ Bir hata oldu: ${(e as Error).message.slice(0, 300)}`);
+    const msg = (e as Error).message.slice(0, 300);
+    await setJSON("asistan:son_hata", { at: new Date().toISOString(), soru: text.slice(0, 200), hata: msg }).catch(() => {});
+    await tgSend(chatId, `⚠️ Bir hata oldu: ${msg}`);
   } finally {
     clearInterval(tick);
   }

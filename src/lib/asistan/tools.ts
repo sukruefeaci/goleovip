@@ -4,6 +4,7 @@ import { gapsFor, scanGaps } from "../oddsGap";
 import { loadOpDay } from "../providers/oddsPapi";
 import { liveEvents, pickOptions, searchLive, searchMatches, shareLiveManual, shareManual } from "../tgManual";
 import { trDate } from "../tracking";
+import { teamRecent } from "../providers/sportscore";
 import type { KuponLeg } from "../kupon";
 import type { Analysis } from "../types";
 import { addNote, GROUP_LABEL, groupOf, learn, loadNotes, removeNote, saveKupons, settleKupons, type AsistanKupon } from "./memory";
@@ -47,6 +48,11 @@ export const TOOL_DECLS = [
       properties: { mac_id: { type: "string" }, secenek: { type: "string", description: "secenekler aracındaki anahtar, ör. 'btts:y', 'ou:2.5:o', '1x2:1'." }, not: { type: "string", description: "Görselde çıkacak kısa not (isteğe bağlı)." } },
       required: ["mac_id", "secenek"],
     },
+  },
+  {
+    name: "mac_sonucu",
+    description: "Bir takımın son biten maçlarının skorlarını getirir (en yeni önce). 'X maçı kaç kaç bitti', 'X dün ne yaptı' gibi sorular için.",
+    parameters: { type: "object", properties: { takim: { type: "string", description: "Takım adı, ör. 'Göztepe'." } }, required: ["takim"] },
   },
   { name: "karne", description: "Asistanın kuponlarının sonuçları ve tercih türlerine göre öğrendikleri.", parameters: { type: "object", properties: {} } },
   { name: "oran_aciklari", description: "Şu an iddaa'nın yurt dışından yüksek oran verdiği tercihler (oran açıkları).", parameters: { type: "object", properties: {} } },
@@ -168,6 +174,10 @@ export async function runTool(name: string, a: Args, istek: string): Promise<unk
       not = typeof a.not === "string" ? a.not : undefined;
     const r = id.startsWith("live-") ? await shareLiveManual(Number(id.slice(5)), key, not) : await shareManual(await analyses(), id, key, not);
     return r.ok ? { tamam: "Kanalda paylaşıldı; maç bitince sonucu otomatik gidecek." } : { hata: r.error };
+  }
+  if (name === "mac_sonucu") {
+    const r = await teamRecent(String(a.takim ?? ""));
+    return r ? { takim: r.team, son_maclar: r.matches.map((m) => ({ tarih: m.date, mac: `${m.home} ${m.score} ${m.away}`, turnuva: m.competition })), kaynak: "Powered by SportScore" } : { hata: `'${a.takim}' için sonuç bulunamadı` };
   }
   if (name === "karne") {
     const list = await settleKupons(12_000);
