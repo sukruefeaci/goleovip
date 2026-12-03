@@ -3,6 +3,7 @@ import { describe } from "./markets";
 import { getJSON, getStore, setJSON } from "./auth/store";
 import { cachedFetch } from "./providers/cache";
 import { nameSimilarity } from "./providers/teamNames";
+import { ssResult } from "./providers/sportscore";
 import { dayPnl, macItems, oranItems, savePnl } from "./pnl";
 
 /**
@@ -42,6 +43,8 @@ export interface SnapResult {
   ac?: number;
   cards?: number;
   fmId?: number;
+  /** FotMob'a erişilemediğinde sonucun alındığı SportScore maç kimliği */
+  ssId?: string;
   pickWon: boolean | null;
   oddsWon?: boolean | null; // Oran analizi tercihi tuttu mu
   settledAt: string;
@@ -286,10 +289,18 @@ export async function fotmobFinalScore(e: { kickoff: string; home: string; away:
     const m = parseFotmobResults(JSON.parse(f.text)).find(
       (x) => x.id === e.fotmobId || (Math.abs(x.kickoff.getTime() - ko) < 90 * MIN && nameSimilarity(x.home, e.home) >= 0.6 && nameSimilarity(x.away, e.away) >= 0.6),
     );
-    return m && m.finished ? { hg: m.hg, ag: m.ag, pickWon: null, settledAt: new Date().toISOString(), fmId: m.id } : null;
+    if (m && m.finished) return { hg: m.hg, ag: m.ag, pickWon: null, settledAt: new Date().toISOString(), fmId: m.id };
   } catch {
-    return null;
+    /* FotMob erişilemedi: SportScore'a bakılır */
   }
+  return ssFinal(e);
+}
+
+/** Yedek kaynak: SportScore (skor, ilk yarı skoru, kart sayısı; korner yok) */
+async function ssFinal(e: { kickoff: string; home: string; away: string }): Promise<SnapResult | null> {
+  const r = await ssResult(e).catch(() => null);
+  if (!r || !r.finished) return null;
+  return { hg: r.hg, ag: r.ag, hht: r.hht, aht: r.aht, cards: r.cards, ssId: r.ssId, pickWon: null, settledAt: new Date().toISOString() };
 }
 
 /** Sonuçta istatistik yoksa FotMob'dan tamamlar (korner/kart tercihleri için). Maç bulunamazsa sonucu olduğu gibi döner. */
@@ -305,14 +316,18 @@ export async function withMatchStats(e: { kickoff: string; home: string; away: s
         (x) => Math.abs(x.kickoff.getTime() - ko) < 90 * MIN && nameSimilarity(x.home, e.home) >= 0.6 && nameSimilarity(x.away, e.away) >= 0.6,
       )?.id;
     }
-    if (!id) return r;
+    if (!id) throw new Error("FotMob maçı yok");
     const det = await cachedFetch(`fotmob-details-${id}-final.json`, "FotMob ayrıntı", `https://www.fotmob.com/api/data/matchDetails?matchId=${id}`, 24 * 60 * MIN);
     const j = JSON.parse(det.text);
     const st = parseMatchStats(j);
     const ht = r.hht === undefined ? parseHalfTime(j) : null;
     return { ...r, ...(st ?? {}), ...(ht ?? {}), fmId: id };
   } catch {
-    return r;
+    // FotMob erişilemedi: ilk yarı skoru ve kart sayısı SportScore'dan (korner verisi yok)
+    if (r.hht !== undefined && typeof r.cards === "number") return r;
+    const s = await ssResult(e).catch(() => null);
+    if (!s || !s.finished) return r;
+    return { ...r, hht: r.hht ?? s.hht, aht: r.aht ?? s.aht, cards: r.cards ?? s.cards, ssId: s.ssId };
   }
 }
 

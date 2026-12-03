@@ -302,6 +302,7 @@ export async function postManualResults(now = Date.now(), max = 3): Promise<numb
           `${p.won ? "✅ <b>KAZANDI</b>" : "❌ <b>KAYBETTİ</b>"} · ${esc(p.label)} @ ${p.odd.toFixed(2)}`,
           `${esc(p.home)} <b>${p.res?.hg}-${p.res?.ag}</b> ${esc(p.away)}${statLine(p) ? ` · ${statLine(p)}` : ""}`,
           `<i>${p.src === "canli" ? "Canlı tercih" : p.src === "dusen" || p.src === "donus-dusen" ? "Düşen oran" : "Günün tercihi"} · ${esc(p.league)}</i>`,
+          ...(p.res?.ss ? [`<i>Sonuç verisi: Powered by SportScore</i>`] : []),
         ].join("\n"),
       );
       if (!r.ok) break;

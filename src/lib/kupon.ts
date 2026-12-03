@@ -29,7 +29,7 @@ export interface KuponLeg {
   /** yurt dışına göre tutma ihtimali */
   p: number;
   book?: string;
-  res?: { hg: number; ag: number; hc?: number; ac?: number; cards?: number };
+  res?: { hg: number; ag: number; hc?: number; ac?: number; cards?: number; ss?: boolean };
   won?: boolean | null;
 }
 export interface Kupon {
@@ -146,7 +146,7 @@ async function settleLeg(l: KuponLeg): Promise<boolean> {
   }
   if (STAT_KEY.test(l.key) || (HT_KEY.test(l.key) && r.hht === undefined)) r = await withMatchStats(base, r);
   const w = pickWon(l.key, r);
-  l.res = { hg: r.hg, ag: r.ag, hc: r.hc, ac: r.ac, cards: r.cards };
+  l.res = { hg: r.hg, ag: r.ag, hc: r.hc, ac: r.ac, cards: r.cards, ...(r.ssId ? { ss: true } : {}) };
   if (typeof w === "boolean") l.won = w;
   else if (Date.parse(l.kickoff) + 3 * 86400_000 < Date.now()) l.won = null;
   return true;
@@ -286,6 +286,7 @@ export async function postKuponResults(dates: string[]): Promise<number> {
       const caption = [
         `${k.won ? "✅ <b>KUPON TUTTU</b>" : "❌ <b>KUPON YATTI</b>"} · Günün kuponu ${i + 1} @ ${k.odd.toFixed(2)}`,
         ...k.legs.map((l) => `${l.won ? "✅" : l.won === false ? "❌" : "➖"} ${esc(l.home)} <b>${l.res?.hg ?? "-"}-${l.res?.ag ?? "-"}</b> ${esc(l.away)} · ${esc(l.selection)}`),
+        ...(k.legs.some((l) => l.res?.ss) ? [`<i>Sonuç verisi: Powered by SportScore</i>`] : []),
       ].join("\n");
       try {
         const r = await sendPhoto(cfg.token, cfg.chat, await renderKupon(k, i + 1, date, true), caption);

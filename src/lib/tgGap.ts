@@ -39,7 +39,7 @@ export interface GapShared {
   /** Ters tercih (ör. 1.5 Üst için 1.5 Alt) ve iddaa oranı: kayıt anındaki ya da bilinen en erken oran */
   opp?: { key: string; label: string; odd?: number };
   /** Sonuç: maç bitince işlenir */
-  res?: { hg: number; ag: number; hc?: number; ac?: number; cards?: number };
+  res?: { hg: number; ag: number; hc?: number; ac?: number; cards?: number; ss?: boolean };
   won?: boolean | null;
   resultSentAt?: string;
 }
@@ -341,7 +341,7 @@ export async function settleList(key: string, now: number, budgetMs: number): Pr
     if (!r) continue;
     if (STAT_KEY.test(p.key) || (HT_KEY.test(p.key) && r.hht === undefined)) r = await withMatchStats(base, r);
     const won = pickWon(p.key, r);
-    p.res = { hg: r.hg, ag: r.ag, hc: r.hc, ac: r.ac, cards: r.cards };
+    p.res = { hg: r.hg, ag: r.ag, hc: r.hc, ac: r.ac, cards: r.cards, ...(r.ssId ? { ss: true } : {}) };
     if (typeof won === "boolean") p.won = won;
     else if (Date.parse(p.kickoff) + 3 * 86400_000 < now) p.won = null; // 3 gün sonra hâlâ yoksa: belirsiz
     changed = true;
@@ -587,6 +587,7 @@ export async function postGapResults(now = Date.now(), force = false, max = 3): 
           `${p.won ? "✅ <b>KAZANDI</b>" : "❌ <b>KAYBETTİ</b>"} · ${esc(p.label)} @ ${p.odd.toFixed(2)}`,
           `${esc(p.home)} <b>${p.res?.hg}-${p.res?.ag}</b> ${esc(p.away)}${statLine(p) ? ` · ${statLine(p)}` : ""}`,
           `<i>Oran açığı · ${esc(p.league)}</i>`,
+          ...(p.res?.ss ? [`<i>Sonuç verisi: Powered by SportScore</i>`] : []),
         ].join("\n"),
       );
       if (!r.ok) break;

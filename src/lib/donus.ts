@@ -1,3 +1,4 @@
+import { ssResult } from "./providers/sportscore";
 import { getJSON, getStore, setJSON } from "./auth/store";
 import { loadDay, trDate } from "./tracking";
 import type { Analysis, TeamInput } from "./types";
@@ -192,7 +193,12 @@ export async function settleDonus(date: string): Promise<number> {
   const learn = await getLearn();
   let settled = 0;
   for (const p of open) {
-    const r = snaps.get(p.id)?.result;
+    let r: { hg: number; ag: number; hht?: number; aht?: number } | undefined = snaps.get(p.id)?.result;
+    // kayıtta sonuç yoksa (FotMob erişilemedi): SportScore'dan skor ve ilk yarı skoru
+    if ((!r || typeof r.hht !== "number") && Date.parse(p.kickoff) + 115 * 60_000 < Date.now()) {
+      const s = await ssResult({ home: p.home, away: p.away, kickoff: p.kickoff }).catch(() => null);
+      if (s?.finished) r = { hg: s.hg, ag: s.ag, hht: s.hht, aht: s.aht };
+    }
     if (!r || typeof r.hht !== "number" || typeof r.aht !== "number") continue;
     const real = `${res(r.hht - r.aht)}/${res(r.hg - r.ag)}`;
     p.result = { hht: r.hht, aht: r.aht, hg: r.hg, ag: r.ag, real, won: real === p.outcome };

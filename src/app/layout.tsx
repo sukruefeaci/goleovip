@@ -76,6 +76,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <footer className="footer">
           18 yaş altı kullanamaz. Bu site yalnız bilgi amaçlıdır; hiçbir tahmin kazanç garantisi vermez. Kumar bağımlılığı için yardım:
           Yeşilay Danışmanlık Merkezi <b>115</b>.
+          <br />
+          <span className="small">Maç sonuçları: FotMob · Powered by SportScore</span>
         </footer>
       </body>
     </html>
