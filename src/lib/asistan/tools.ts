@@ -5,6 +5,7 @@ import { loadOpDay } from "../providers/oddsPapi";
 import { liveEvents, pickOptions, searchLive, searchMatches, shareLiveManual, shareManual } from "../tgManual";
 import { trDate } from "../tracking";
 import { teamRecent } from "../providers/sportscore";
+import { webAra } from "./web";
 import type { KuponLeg } from "../kupon";
 import type { Analysis } from "../types";
 import { addNote, GROUP_LABEL, groupOf, learn, loadNotes, removeNote, saveKupons, settleKupons, type AsistanKupon } from "./memory";
@@ -51,7 +52,7 @@ export const TOOL_DECLS = [
   },
   {
     name: "mac_sonucu",
-    description: "Bir takımın son biten maçlarının skorlarını getirir (en yeni önce). 'X maçı kaç kaç bitti', 'X dün ne yaptı' gibi sorular için.",
+    description: "Bir takımın son biten maçlarının skorlarını internetten (Google Arama) getirir. 'X maçı kaç kaç bitti', 'X dün ne yaptı' gibi sorular için.",
     parameters: { type: "object", properties: { takim: { type: "string", description: "Takım adı, ör. 'Göztepe'." } }, required: ["takim"] },
   },
   { name: "karne", description: "Asistanın kuponlarının sonuçları ve tercih türlerine göre öğrendikleri.", parameters: { type: "object", properties: {} } },
@@ -176,8 +177,13 @@ export async function runTool(name: string, a: Args, istek: string): Promise<unk
     return r.ok ? { tamam: "Kanalda paylaşıldı; maç bitince sonucu otomatik gidecek." } : { hata: r.error };
   }
   if (name === "mac_sonucu") {
-    const r = await teamRecent(String(a.takim ?? ""));
-    return r ? { takim: r.team, son_maclar: r.matches.map((m) => ({ tarih: m.date, mac: `${m.home} ${m.score} ${m.away}`, turnuva: m.competition })), kaynak: "Powered by SportScore" } : { hata: `'${a.takim}' için sonuç bulunamadı` };
+    const takim = String(a.takim ?? "").trim();
+    const bugun = new Date().toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "long" });
+    // önce internette (Google Arama) ara; olmazsa SportScore
+    const w = await webAra(`Bugün ${bugun}. ${takim} futbol takımının oynadığı son biten maç(lar)ın skoru nedir? Tarih, turnuva, ev sahibi, skor, deplasman ve varsa gol atanlarla kısa yaz. Henüz bitmemiş/oynanmakta olan maç varsa onu ayrıca belirt.`);
+    if ("cevap" in w) return { takim, internetten: w.cevap, kaynaklar: w.kaynaklar };
+    const r = await teamRecent(takim).catch(() => null);
+    return r ? { takim: r.team, son_maclar: r.matches.map((m) => ({ tarih: m.date, mac: `${m.home} ${m.score} ${m.away}`, turnuva: m.competition })), kaynak: "Powered by SportScore" } : { hata: `'${takim}' için sonuç bulunamadı (internet: ${w.hata})` };
   }
   if (name === "karne") {
     const list = await settleKupons(12_000);
