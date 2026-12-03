@@ -15,6 +15,7 @@ import { opKey, syncOddsPapi } from "@/lib/providers/oddsPapi";
 import { postPrematchResults, sharePrematchPicks } from "@/lib/tgPre";
 import { recordDonus, settleDonus } from "@/lib/donus";
 import { scanDrops } from "@/lib/drops";
+import { ensureKupons, postKuponResults, settleKupons } from "@/lib/kupon";
 import { postManualResults } from "@/lib/tgManual";
 import { syncIddaaDetails } from "@/lib/iddaaDetailSync";
 import { scanOpenLineGaps, settleOpenLineGaps } from "@/lib/openLineGap";
@@ -109,6 +110,12 @@ async function run(): Promise<Record<string, unknown>> {
   await step("telegram_oran_acigi", async () => shareOddsGaps((await loadAnalyses()).analyses, Date.now()), log);
   if (await gate("acik_sonuc", 10)) await step("telegram_oran_acigi_sonuc", async () => postGapResults(Date.now()), log);
   if (await gate("elle_sonuc", 10)) await step("elle_paylasim_sonuc", async () => postManualResults(Date.now()), log);
+  if (await gate("kupon", 10)) await step("kupon", async () => {
+    const d = await ensureKupons((await loadAnalyses()).analyses, Date.now());
+    await settleKupons(today);
+    await settleKupons(yesterday);
+    return { bugun: d?.kupons.length ?? "henüz değil", sonuc_gonderilen: await postKuponResults([yesterday, today]) };
+  }, log);
   if (await gate("acik_kayit", 10)) await step("oran_acigi_kayit", async () => ({ yeni: await recordAllGaps((await loadAnalyses()).analyses, Date.now()), sonuc: (await settleAllGaps(Date.now(), 8000)).filter((p) => typeof p.won === "boolean").length }), log);
   await save();
   // 2) biten maçları sonuçlandır
