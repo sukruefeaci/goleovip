@@ -5,7 +5,9 @@ import { notesText, resetCtx, runTool, TOOL_DECLS } from "./tools";
  * Kişisel Telegram asistanı: yalnız bağlı admin sohbetine cevap verir.
  * Model: Google Gemini (GEMINI_API_KEY; ücretsiz katman yeterli). Araç çağırma (function calling) ile sitenin verisini kullanır.
  */
-const MODEL = () => process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+// Google eski modelleri kapatabiliyor: hata mesajında önerilen modele bir kez geçilir (çalışma boyunca hatırlanır)
+let modelOverride: string | null = null;
+const MODEL = () => modelOverride || process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
 export const geminiKey = () => process.env.GEMINI_API_KEY?.trim() || null;
 const TG = (m: string) => `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN?.trim()}/${m}`;
 
@@ -31,7 +33,7 @@ ${notes}`;
 type Part = { text?: string; functionCall?: { name: string; args?: Record<string, unknown> }; functionResponse?: unknown; thoughtSignature?: string };
 type Content = { role: "user" | "model"; parts: Part[] };
 
-async function gemini(contents: Content[], sys: string): Promise<Content> {
+async function gemini(contents: Content[], sys: string, retried = false): Promise<Content> {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL()}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey()! },
@@ -39,7 +41,15 @@ async function gemini(contents: Content[], sys: string): Promise<Content> {
     signal: AbortSignal.timeout(60_000),
   });
   const j = (await res.json().catch(() => null)) as { candidates?: { content?: Content }[]; error?: { message?: string } } | null;
-  if (!res.ok || !j?.candidates?.[0]?.content) throw new Error(j?.error?.message ?? `Gemini ${res.status}`);
+  if (!res.ok || !j?.candidates?.[0]?.content) {
+    const msg = j?.error?.message ?? `Gemini ${res.status}`;
+    const sug = msg.match(/use (?:models\/)?(gemini-[a-z0-9.\-]+)/i)?.[1];
+    if (!retried && sug && sug !== MODEL()) {
+      modelOverride = sug;
+      return gemini(contents, sys, true);
+    }
+    throw new Error(msg);
+  }
   return j.candidates[0].content;
 }
 
