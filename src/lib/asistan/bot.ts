@@ -1,5 +1,5 @@
 import { setJSON } from "../auth/store";
-import { aboneAcik, aboneKarne, aboneKupon, fmtDate, GUNLUK_KUPON, isActive, loadAbone, redeem, touch } from "./abone";
+import { aboneAcik, aboneKarne, aboneKupon, fmtDate, isActive, limitOf, loadAbone, redeem, touch } from "./abone";
 import { firstSeen, linkedChat, loadHistory, saveHistory, setLinkedChat, useLinkCode, type Turn } from "./memory";
 import { notesText, resetCtx, runTool, TOOL_DECLS } from "./tools";
 
@@ -30,8 +30,9 @@ async function aboneUpdate(chatId: number, text: string, chat: { first_name?: st
   const code = text.match(/^(?:\/start\s+|\/bagla\s+)?(GV-[A-Z0-9]{6})$/i)?.[1];
   if (code) {
     const r = await redeem(code, id, chat.first_name, chat.username);
+    if (r.ok) Object.assign(users, await loadAbone());
     if (!r.ok) return tgSend(chatId, `⚠️ ${r.error}`, isActive(u) ? MENU : undefined);
-    return tgSend(chatId, `✅ Üyeliğin açıldı.\n⏰ Bitiş: ${fmtDate(r.end)}\n\nAşağıdaki butonları kullan:\n${B.kupon}: günde ${GUNLUK_KUPON} kupon\n${B.acik}: iddaa'nın yurt dışından yüksek verdiği oranlar\n${B.karne}: kuponlarının sonuçları`, MENU);
+    return tgSend(chatId, `✅ Üyeliğin açıldı.\n⏰ Bitiş: ${fmtDate(r.end)}\n\nAşağıdaki butonları kullan:\n${B.kupon}: günde ${limitOf(users[id])} kupon\n${B.acik}: iddaa'nın yurt dışından yüksek verdiği oranlar\n${B.karne}: kuponlarının sonuçları`, MENU);
   }
   if (!u) return tgSend(chatId, "Bu bot üyelere özeldir. Üyelik kodun varsa buraya yaz (ör. GV-ABC123).");
   if (!isActive(u)) return tgSend(chatId, "⏰ Üyelik süren doldu. Devam etmek için yöneticiden yeni kod al ve buraya yaz.", NOMENU);

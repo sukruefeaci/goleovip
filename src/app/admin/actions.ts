@@ -10,7 +10,7 @@ import { postGapResults, recordAllGaps } from "@/lib/tgGap";
 import { forceSyncOddsPapi } from "@/lib/providers/oddsPapi";
 import { loadAnalyses } from "@/lib/data";
 import { setupWebhook } from "@/lib/asistan/bot";
-import { deleteAboneCode, duyuruGonder, newAboneCode } from "@/lib/asistan/abone";
+import { deleteAboneCode, duyuruGonder, newAboneCode, setAboneLimit } from "@/lib/asistan/abone";
 import { tgSend } from "@/lib/asistan/bot";
 import { newLinkCode, unlinkChat, webhookSecret } from "@/lib/asistan/memory";
 import { shareLiveManual, shareManual } from "@/lib/tgManual";
@@ -209,8 +209,10 @@ export async function createAboneCode(formData: FormData) {
   const days = Number(formData.get("custom") || formData.get("days"));
   if (!(days >= 1 && days <= 365)) back("Süre 1 ile 365 gün arasında olmalı.", false);
   const note = String(formData.get("note") ?? "").trim() || undefined;
-  const k = await newAboneCode(days, note);
-  redirect(`/admin?abonekod=${encodeURIComponent(`${k.code}|${k.days}`)}#aboneler`);
+  const limit = Number(formData.get("limit") || 2);
+  if (!(limit >= 1 && limit <= 100)) back("Günlük kupon hakkı 1 ile 100 arasında olmalı.", false);
+  const k = await newAboneCode(days, note, limit);
+  redirect(`/admin?abonekod=${encodeURIComponent(`${k.code}|${k.days}|${k.limit}`)}#aboneler`);
 }
 
 /** Abone: kullanılmamış kodu sil */
@@ -227,4 +229,13 @@ export async function sendDuyuru(formData: FormData) {
   if (!text) back("Duyuru metni boş.", false);
   const n = await duyuruGonder(text.slice(0, 3500), (c, t) => tgSend(c, t));
   back(n ? `Duyuru ${n} aktif kullanıcıya gönderildi.` : "Aktif kullanıcı yok, duyuru gönderilmedi.", n > 0);
+}
+
+/** Abone: günlük kupon hakkını değiştir */
+export async function changeAboneLimit(formData: FormData) {
+  await requireAdmin();
+  const limit = Number(formData.get("limit"));
+  if (!(limit >= 1 && limit <= 100)) back("Günlük kupon hakkı 1 ile 100 arasında olmalı.", false);
+  await setAboneLimit(String(formData.get("chat") ?? ""), limit);
+  redirect("/admin#aboneler");
 }

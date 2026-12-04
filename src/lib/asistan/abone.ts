@@ -20,6 +20,8 @@ const K = {
 export interface AboneKod {
   code: string;
   days: number;
+  /** günlük kupon hakkı */
+  limit?: number;
   at: string;
   note?: string;
   usedBy?: string;
@@ -32,6 +34,8 @@ export interface Abone {
   code: string;
   start: string;
   end: string;
+  /** günlük kupon hakkı (yoksa GUNLUK_KUPON) */
+  limit?: number;
   /** gün → o gün aldığı kupon sayısı */
   daily?: { date: string; n: number };
   lastSeen?: string;
@@ -50,13 +54,16 @@ const saveAbone = (m: Record<string, Abone>) => setJSON(K.users, m);
 export const loadAboneKupons = async (chat: string) => (await getJSON<AboneKupon[]>(K.kupons(chat)).catch(() => null)) ?? [];
 const saveAboneKupons = (chat: string, l: AboneKupon[]) => setJSON(K.kupons(chat), l.slice(-200));
 
+export const limitOf = (u?: { limit?: number }) => u?.limit ?? GUNLUK_KUPON;
+const clampLimit = (n: number) => Math.max(1, Math.min(100, Math.round(n || GUNLUK_KUPON)));
+
 export const isActive = (a: Abone | undefined, now = Date.now()) => !!a && Date.parse(a.end) > now;
 
 /** Admin: yeni kod (ör. GV-7K3QZP) */
-export async function newAboneCode(days: number, note?: string): Promise<AboneKod> {
+export async function newAboneCode(days: number, note?: string, limit = GUNLUK_KUPON): Promise<AboneKod> {
   const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const rnd = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => abc[b % abc.length]).join("");
-  const k: AboneKod = { code: `GV-${rnd}`, days: Math.max(1, Math.min(365, Math.round(days))), at: new Date().toISOString(), ...(note ? { note: note.slice(0, 60) } : {}) };
+  const k: AboneKod = { code: `GV-${rnd}`, days: Math.max(1, Math.min(365, Math.round(days))), limit: clampLimit(limit), at: new Date().toISOString(), ...(note ? { note: note.slice(0, 60) } : {}) };
   const list = await loadCodes();
   list.push(k);
   await setJSON(K.codes, list.slice(-300));
@@ -80,7 +87,7 @@ export async function redeem(raw: string, chat: string, name?: string, username?
   const prev = users[chat];
   const from = isActive(prev, now) ? Date.parse(prev!.end) : now;
   const end = new Date(from + c.days * 86400_000).toISOString();
-  users[chat] = { ...(prev ?? {}), chat, name, username, code, start: isActive(prev, now) ? prev!.start : new Date(now).toISOString(), end, endedSent: false };
+  users[chat] = { ...(prev ?? {}), chat, name, username, code, start: isActive(prev, now) ? prev!.start : new Date(now).toISOString(), end, limit: limitOf(c), endedSent: false };
   c.usedBy = chat;
   c.usedAt = new Date(now).toISOString();
   await setJSON(K.codes, codes);
@@ -91,13 +98,22 @@ export async function redeem(raw: string, chat: string, name?: string, username?
 export const fmtDate = (iso: string) => new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const tm = (iso: string) => new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-/** Kullanıcı: kupon al (günde 2) */
+/** Admin: üyenin günlük kupon hakkını değiştir */
+export async function setAboneLimit(chat: string, limit: number) {
+  const users = await loadAbone();
+  if (!users[chat]) return;
+  users[chat].limit = clampLimit(limit);
+  await saveAbone(users);
+}
+
+/** Kullanıcı: kupon al (günlük hak kadar) */
 export async function aboneKupon(chat: string): Promise<string> {
   const users = await loadAbone();
   const u = users[chat];
   const today = trDate(Date.now());
   const n = u?.daily?.date === today ? u.daily.n : 0;
-  if (n >= GUNLUK_KUPON) return `Bugünkü ${GUNLUK_KUPON} kupon hakkını kullandın. Yarın yeni hakların açılır.`;
+  const lim = limitOf(u);
+  if (n >= lim) return `Bugünkü ${lim} kupon hakkını kullandın. Yarın yeni hakların açılır.`;
   const mine = await loadAboneKupons(chat);
   const usedToday = mine.filter((k) => trDate(Date.parse(k.at)) === today).flatMap((k) => k.legs.map((l) => l.id));
   const out = (await runTool("kupon_yap", { adet: 1, mac_sayisi: 2, _nosave: true, _ham: true, _haricMac: usedToday }, "abone")) as Kupon[] | { hata?: string };
@@ -111,7 +127,7 @@ export async function aboneKupon(chat: string): Promise<string> {
     await saveAbone(fresh);
   }
   const lines = k.legs.map((l) => `⚽ ${tm(l.kickoff)} · ${l.home} – ${l.away}\n   ${l.market} · ${l.selection} @ ${l.odd.toFixed(2)}`);
-  return `🎟 Kuponun (${n + 1}/${GUNLUK_KUPON})\n\n${lines.join("\n\n")}\n\n💰 Toplam oran: ${k.odd.toFixed(2)}\n\nMaçlar bitince sonucu buraya gelecek.`;
+  return `🎟 Kuponun (${n + 1}/${lim})\n\n${lines.join("\n\n")}\n\n💰 Toplam oran: ${k.odd.toFixed(2)}\n\nMaçlar bitince sonucu buraya gelecek.`;
 }
 
 /** Kullanıcı: açık oranlar */
@@ -142,7 +158,8 @@ export async function aboneKarne(chat: string, u?: Abone): Promise<string> {
     `Kupon: ${s.toplam} · Tutan: ${s.tutan} · Yatan: ${s.yatan} · Bekleyen: ${s.bekleyen}`,
     s.sonuclanan ? `Başarı: %${Math.round((s.tutan / s.sonuclanan) * 100)} · Her kupona 100 TL ile: ${s.kar >= 0 ? "+" : ""}${s.kar} TL` : "",
     last.length ? `\nSon kuponlar:\n${last.join("\n")}` : "",
-    u ? `\n⏰ Üyelik bitişi: ${fmtDate(u.end)}` : "",
+    u ? `\n🎟 Günlük kupon hakkı: ${limitOf(u)}` : "",
+    u ? `⏰ Üyelik bitişi: ${fmtDate(u.end)}` : "",
   ]
     .filter(Boolean)
     .join("\n");

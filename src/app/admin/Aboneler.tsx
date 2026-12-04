@@ -1,7 +1,7 @@
-import { fmtDate, isActive, karneOf, loadAbone, loadAboneKupons, loadCodes, loadDuyurular, GUNLUK_KUPON } from "@/lib/asistan/abone";
+import { fmtDate, isActive, karneOf, loadAbone, loadAboneKupons, loadCodes, loadDuyurular, limitOf } from "@/lib/asistan/abone";
 import { botUsername } from "@/lib/asistan/bot";
 import { trDate } from "@/lib/tracking";
-import { createAboneCode, removeAboneCode, sendDuyuru } from "./actions";
+import { changeAboneLimit, createAboneCode, removeAboneCode, sendDuyuru } from "./actions";
 
 /** Admin: süreli bot kullanıcıları, kod üretme ve duyuru */
 export default async function Aboneler({ yeni }: { yeni?: string }) {
@@ -15,7 +15,7 @@ export default async function Aboneler({ yeni }: { yeni?: string }) {
   );
   const unused = codes.filter((c) => !c.usedBy).reverse();
   const active = list.filter((x) => isActive(x.u, now)).length;
-  const [code, days] = (yeni ?? "").split("|");
+  const [code, days, lim] = (yeni ?? "").split("|");
   const left = (end: string) => {
     const ms = Date.parse(end) - now;
     if (ms <= 0) return "bitti";
@@ -28,12 +28,12 @@ export default async function Aboneler({ yeni }: { yeni?: string }) {
       <section className="card pad adm" id="aboneler">
         <h2 className="card-title">👥 Bot kullanıcıları</h2>
         <p className="muted small" style={{ marginTop: 0 }}>
-          Süre seç, kod üret, kullanıcıya ver. Kullanıcı kodu botta yazınca süre o an başlar. Kullanıcı yalnız şunları yapabilir: günde {GUNLUK_KUPON} kupon, açık oranlar, kendi karnesi. Kuponların sonucu maç bitince kullanıcıya otomatik gider.
+          Süre seç, kod üret, kullanıcıya ver. Kullanıcı kodu botta yazınca süre o an başlar. Kullanıcı yalnız şunları yapabilir: günlük hakkı kadar kupon, açık oranlar, kendi karnesi. Kuponların sonucu maç bitince kullanıcıya otomatik gider.
         </p>
 
         {code && (
           <div className="notice subtle" style={{ marginTop: 10 }}>
-            ✅ {days} günlük kod hazır. Kullanıcıya bunu ver:
+            ✅ {days} gün · günde {lim} kupon hakkı olan kod hazır. Kullanıcıya bunu ver:
             <br />
             <code style={{ fontSize: 22 }}>{code}</code>
             {bot && (
@@ -57,6 +57,10 @@ export default async function Aboneler({ yeni }: { yeni?: string }) {
             </select>
             <input name="custom" type="number" min={1} max={365} placeholder="ya da gün sayısı" style={{ flex: "1 1 120px" }} />
           </div>
+          <label className="small" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            Günlük kupon hakkı
+            <input name="limit" type="number" min={1} max={100} defaultValue={2} required style={{ width: 90 }} />
+          </label>
           <input name="note" placeholder="Not (ör. kullanıcının adı) — isteğe bağlı" maxLength={60} />
           <button className="btn primary block">🔑 Kod üret</button>
         </form>
@@ -81,9 +85,15 @@ export default async function Aboneler({ yeni }: { yeni?: string }) {
                   {fmtDate(u.start)} → {fmtDate(u.end)} · <b className={on ? "pos" : "neg"}>{left(u.end)}</b>
                 </div>
                 <div className="small muted" style={{ marginTop: 2 }}>
-                  Bugün kupon: {u.daily?.date === today ? u.daily.n : 0}/{GUNLUK_KUPON} · Toplam: {s.toplam} · Tutan {s.tutan} · Yatan {s.yatan} · Bekleyen {s.bekleyen}
+                  Bugün kupon: {u.daily?.date === today ? u.daily.n : 0}/{limitOf(u)} · Toplam: {s.toplam} · Tutan {s.tutan} · Yatan {s.yatan} · Bekleyen {s.bekleyen}
                   {u.lastSeen ? ` · Son: ${fmtDate(u.lastSeen)}` : ""}
                 </div>
+                <form action={changeAboneLimit} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                  <span className="small">Günlük kupon hakkı</span>
+                  <input type="hidden" name="chat" value={u.chat} />
+                  <input name="limit" type="number" min={1} max={100} defaultValue={limitOf(u)} required style={{ width: 80 }} />
+                  <button className="btn" style={{ padding: "4px 10px" }}>Kaydet</button>
+                </form>
               </div>
             );
           })}
@@ -97,7 +107,7 @@ export default async function Aboneler({ yeni }: { yeni?: string }) {
                 <form key={c.code} action={removeAboneCode} style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <code>{c.code}</code>
                   <span className="small muted" style={{ flex: 1 }}>
-                    {c.days} gün{c.note ? ` · ${c.note}` : ""} · {fmtDate(c.at)}
+                    {c.days} gün · günde {limitOf(c)} kupon{c.note ? ` · ${c.note}` : ""} · {fmtDate(c.at)}
                   </span>
                   <input type="hidden" name="code" value={c.code} />
                   <button className="btn" style={{ padding: "4px 10px" }}>Sil</button>
