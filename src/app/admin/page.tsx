@@ -7,6 +7,7 @@ import { gapLastResult } from "@/lib/tgGap";
 import { setupAsistan, unlinkAsistan, clearChannelNow, sendGapResultsNow, toggleChannel, saveGapSettings, shareDonusAdmin, shareStats } from "./actions";
 import { donusShared } from "@/lib/tgDonus";
 import ManualShare from "./ManualShare";
+import Aboneler from "./Aboneler";
 import { linkedChat } from "@/lib/asistan/memory";
 import { geminiKey } from "@/lib/asistan/bot";
 import RescanButton from "./RescanButton";
@@ -16,7 +17,7 @@ export const maxDuration = 120; // yeniden tarama ~30 istek sürebilir
 
 const SCOPES = Object.keys(SCOPE_LABEL) as StatsScope[];
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; d?: string; t?: string; q?: string; mac?: string; canli?: string; asistan?: string }> }) {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; d?: string; t?: string; q?: string; mac?: string; canli?: string; asistan?: string; abonekod?: string }> }) {
   const user = await currentUser();
   if (!isAdmin(user)) {
     return (
@@ -39,7 +40,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     );
   }
 
-  const { ok, err, d, t, q, mac, canli, asistan } = await searchParams;
+  const { ok, err, d, t, q, mac, canli, asistan, abonekod } = await searchParams;
   const pk = parseKind(t);
   const kind: StatsKind = pk === "canli" || pk === "mac" ? "acik" : pk;
   const scope: StatsScope = d && d in SCOPE_LABEL ? (d as StatsScope) : "bugun";
@@ -125,6 +126,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           )}
         </section>
       )}
+
+      {cfg && tracking && <Aboneler yeni={abonekod} />}
 
       {cfg && <ManualShare q={q} mac={mac} canli={canli} />}
 

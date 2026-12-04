@@ -116,6 +116,11 @@ async function run(): Promise<Record<string, unknown>> {
     await settleKupons(yesterday);
     return { bugun: d?.kupons.length ?? "henüz değil", sonuc_gonderilen: await postKuponResults([yesterday, today]) };
   }, log);
+  if (await gate("abone", 10)) await step("abone_kupon_sonuc", async () => {
+    const { aboneTick } = await import("@/lib/asistan/abone");
+    const { tgSend } = await import("@/lib/asistan/bot");
+    return aboneTick((c, t) => tgSend(c, t), Math.max(5000, Math.min(20_000, left() - 60_000)));
+  }, log);
   if (await gate("acik_kayit", 10)) await step("oran_acigi_kayit", async () => ({ yeni: await recordAllGaps((await loadAnalyses()).analyses, Date.now()), sonuc: (await settleAllGaps(Date.now(), Math.max(8000, Math.min(45_000, left() - 60_000)))).filter((p) => typeof p.won === "boolean").length }), log);
   await save();
   // 2) biten maçları sonuçlandır

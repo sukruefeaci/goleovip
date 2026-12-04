@@ -1,4 +1,5 @@
 import { setJSON } from "../auth/store";
+import { aboneAcik, aboneKarne, aboneKupon, fmtDate, GUNLUK_KUPON, isActive, loadAbone, redeem, touch } from "./abone";
 import { firstSeen, linkedChat, loadHistory, saveHistory, setLinkedChat, useLinkCode, type Turn } from "./memory";
 import { notesText, resetCtx, runTool, TOOL_DECLS } from "./tools";
 
@@ -12,9 +13,39 @@ const MODEL = () => modelOverride || process.env.GEMINI_MODEL?.trim() || "gemini
 export const geminiKey = () => process.env.GEMINI_API_KEY?.trim() || null;
 const TG = (m: string) => `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN?.trim()}/${m}`;
 
-export async function tgSend(chat: string | number, text: string) {
+export async function tgSend(chat: string | number, text: string, markup?: unknown) {
   for (let i = 0; i < text.length; i += 3900)
-    await fetch(TG("sendMessage"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat, text: text.slice(i, i + 3900), disable_web_page_preview: true }) }).catch(() => {});
+    await fetch(TG("sendMessage"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat, text: text.slice(i, i + 3900), disable_web_page_preview: true, ...(markup && i + 3900 >= text.length ? { reply_markup: markup } : {}) }) }).catch(() => {});
+}
+
+/* ------------------------------------------------------------ aboneler (butonlu menü, yapay zekâ yok) */
+const B = { kupon: "🎟 Kupon al", acik: "📊 Açık oranlar", karne: "📈 Karnem" };
+const MENU = { keyboard: [[{ text: B.kupon }, { text: B.acik }], [{ text: B.karne }]], resize_keyboard: true, is_persistent: true };
+const NOMENU = { remove_keyboard: true };
+
+async function aboneUpdate(chatId: number, text: string, chat: { first_name?: string; username?: string }) {
+  const id = String(chatId);
+  const users = await loadAbone();
+  const u = users[id];
+  const code = text.match(/^(?:\/start\s+|\/bagla\s+)?(GV-[A-Z0-9]{6})$/i)?.[1];
+  if (code) {
+    const r = await redeem(code, id, chat.first_name, chat.username);
+    if (!r.ok) return tgSend(chatId, `⚠️ ${r.error}`, isActive(u) ? MENU : undefined);
+    return tgSend(chatId, `✅ Üyeliğin açıldı.\n⏰ Bitiş: ${fmtDate(r.end)}\n\nAşağıdaki butonları kullan:\n${B.kupon}: günde ${GUNLUK_KUPON} kupon\n${B.acik}: iddaa'nın yurt dışından yüksek verdiği oranlar\n${B.karne}: kuponlarının sonuçları`, MENU);
+  }
+  if (!u) return tgSend(chatId, "Bu bot üyelere özeldir. Üyelik kodun varsa buraya yaz (ör. GV-ABC123).");
+  if (!isActive(u)) return tgSend(chatId, "⏰ Üyelik süren doldu. Devam etmek için yöneticiden yeni kod al ve buraya yaz.", NOMENU);
+  void touch(id, chat.first_name, chat.username);
+  if (text === B.kupon || text === "/kupon") {
+    void typing(chatId);
+    return tgSend(chatId, await aboneKupon(id), MENU);
+  }
+  if (text === B.acik || text === "/acik") {
+    void typing(chatId);
+    return tgSend(chatId, await aboneAcik(), MENU);
+  }
+  if (text === B.karne || text === "/karne") return tgSend(chatId, await aboneKarne(id, u), MENU);
+  return tgSend(chatId, `Aşağıdaki butonları kullan.\n⏰ Üyelik bitişi: ${fmtDate(u.end)}`, MENU);
 }
 const typing = (chat: string | number) => fetch(TG("sendChatAction"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat, action: "typing" }) }).catch(() => {});
 
@@ -113,7 +144,7 @@ export async function handleUpdate(u: { update_id?: number; message?: { chat?: {
     return;
   }
   if (!linked || linked.id !== String(chatId)) {
-    await tgSend(chatId, "Bu bot özeldir.");
+    await aboneUpdate(chatId, text, u.message?.chat ?? {});
     return;
   }
   if (!geminiKey()) {
@@ -145,4 +176,10 @@ export async function setupWebhook(origin: string, secret: string): Promise<{ ok
     body: JSON.stringify({ url: `${origin}/api/telegram/asistan`, secret_token: secret, allowed_updates: ["message"], drop_pending_updates: true }),
   }).then((x) => x.json()).catch((e) => ({ ok: false, description: (e as Error).message }))) as { ok?: boolean; description?: string };
   return r.ok ? { ok: true, bot: me?.result?.username } : { ok: false, error: r.description ?? "setWebhook başarısız" };
+}
+
+/** Botun kullanıcı adı (davet bağlantısı için) */
+export async function botUsername(): Promise<string | null> {
+  const me = (await fetch(TG("getMe"), { next: { revalidate: 3600 } }).then((r) => r.json()).catch(() => null)) as { result?: { username?: string } } | null;
+  return me?.result?.username ?? null;
 }

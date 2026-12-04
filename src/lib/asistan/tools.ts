@@ -134,7 +134,8 @@ export async function runTool(name: string, a: Args, istek: string): Promise<unk
         cands.push({ id: m.match.id, home: m.match.home.name, away: m.match.away.name, league, kickoff: m.match.kickoff, key: r.key, market: r.market, selection: r.selection, odd: r.odd, p: r.pForeign, book: r.book, adj: r.pForeign * (stats[grp]?.factor ?? 1) });
       }
     }
-    const used = new Set<string>();
+    // abone kuponu: o gün aldığı maçlar tekrar gelmesin
+    const used = new Set<string>(Array.isArray(a._haricMac) ? (a._haricMac as string[]) : []);
     const out: AsistanKupon[] = [];
     for (let k = 0; k < adet; k++) {
       const legs = best(cands, n, min, max, used);
@@ -143,7 +144,8 @@ export async function runTool(name: string, a: Args, istek: string): Promise<unk
       const clean = legs.map(({ ...l }) => { delete (l as { adj?: number }).adj; return l as KuponLeg; }).sort((x, y) => x.kickoff.localeCompare(y.kickoff));
       out.push({ id: `${now}-${k}`, at: new Date(now).toISOString(), istek: istek.slice(0, 200), legs: clean, odd: Math.round(clean.reduce((s, l) => s * l.odd, 1) * 100) / 100 });
     }
-    if (out.length) await saveKupons(out);
+    if (out.length && !a._nosave) await saveKupons(out);
+    if (a._ham) return out;
     return out.length
       ? {
           kuponlar: out.map((k, i) => ({

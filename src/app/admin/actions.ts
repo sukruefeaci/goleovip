@@ -10,6 +10,8 @@ import { postGapResults, recordAllGaps } from "@/lib/tgGap";
 import { forceSyncOddsPapi } from "@/lib/providers/oddsPapi";
 import { loadAnalyses } from "@/lib/data";
 import { setupWebhook } from "@/lib/asistan/bot";
+import { deleteAboneCode, duyuruGonder, newAboneCode } from "@/lib/asistan/abone";
+import { tgSend } from "@/lib/asistan/bot";
 import { newLinkCode, unlinkChat, webhookSecret } from "@/lib/asistan/memory";
 import { shareLiveManual, shareManual } from "@/lib/tgManual";
 import { shareDonusNow } from "@/lib/tgDonus";
@@ -199,4 +201,30 @@ export async function unlinkAsistan() {
   await requireAdmin();
   await unlinkChat();
   back("Asistan bağlantısı kaldırıldı.");
+}
+
+/** Abone: süreli kod üret */
+export async function createAboneCode(formData: FormData) {
+  await requireAdmin();
+  const days = Number(formData.get("custom") || formData.get("days"));
+  if (!(days >= 1 && days <= 365)) back("Süre 1 ile 365 gün arasında olmalı.", false);
+  const note = String(formData.get("note") ?? "").trim() || undefined;
+  const k = await newAboneCode(days, note);
+  redirect(`/admin?abonekod=${encodeURIComponent(`${k.code}|${k.days}`)}#aboneler`);
+}
+
+/** Abone: kullanılmamış kodu sil */
+export async function removeAboneCode(formData: FormData) {
+  await requireAdmin();
+  await deleteAboneCode(String(formData.get("code") ?? ""));
+  redirect("/admin#aboneler");
+}
+
+/** Abone: tüm aktif kullanıcılara duyuru */
+export async function sendDuyuru(formData: FormData) {
+  await requireAdmin();
+  const text = String(formData.get("text") ?? "").trim();
+  if (!text) back("Duyuru metni boş.", false);
+  const n = await duyuruGonder(text.slice(0, 3500), (c, t) => tgSend(c, t));
+  back(n ? `Duyuru ${n} aktif kullanıcıya gönderildi.` : "Aktif kullanıcı yok, duyuru gönderilmedi.", n > 0);
 }
