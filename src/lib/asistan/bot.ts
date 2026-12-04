@@ -1,5 +1,5 @@
 import { setJSON } from "../auth/store";
-import { aboneAcik, aboneKarne, aboneKupon, fmtDate, isActive, limitOf, loadAbone, redeem, touch } from "./abone";
+import { aboneCizgi, aboneAcik, aboneKarne, aboneKupon, fmtDate, isActive, limitOf, loadAbone, redeem, touch } from "./abone";
 import { firstSeen, linkedChat, loadHistory, saveHistory, setLinkedChat, useLinkCode, type Turn } from "./memory";
 import { notesText, resetCtx, runTool, TOOL_DECLS } from "./tools";
 
@@ -19,8 +19,8 @@ export async function tgSend(chat: string | number, text: string, markup?: unkno
 }
 
 /* ------------------------------------------------------------ aboneler (butonlu menü, yapay zekâ yok) */
-const B = { kupon: "🎟 Kupon al", acik: "📊 Açık oranlar", karne: "📈 Karnem" };
-const MENU = { keyboard: [[{ text: B.kupon }, { text: B.acik }], [{ text: B.karne }]], resize_keyboard: true, is_persistent: true };
+const B = { kupon: "🎟 Kupon al", acik: "📊 Açık oranlar", cizgi: "📏 Çizgi açıkları", karne: "📈 Karnem" };
+const MENU = { keyboard: [[{ text: B.kupon }, { text: B.acik }], [{ text: B.cizgi }, { text: B.karne }]], resize_keyboard: true, is_persistent: true };
 const NOMENU = { remove_keyboard: true };
 
 async function aboneUpdate(chatId: number, text: string, chat: { first_name?: string; username?: string }) {
@@ -32,10 +32,10 @@ async function aboneUpdate(chatId: number, text: string, chat: { first_name?: st
     const r = await redeem(code, id, chat.first_name, chat.username);
     if (r.ok) Object.assign(users, await loadAbone());
     if (!r.ok) return tgSend(chatId, `⚠️ ${r.error}`, isActive(u) ? MENU : undefined);
-    return tgSend(chatId, `✅ Üyeliğin açıldı.\n⏰ Bitiş: ${fmtDate(r.end)}\n\nAşağıdaki butonları kullan:\n${B.kupon}: günde ${limitOf(users[id])} kupon\n${B.acik}: iddaa'nın yurt dışından yüksek verdiği oranlar\n${B.karne}: kuponlarının sonuçları`, MENU);
+    return tgSend(chatId, `✅ Üyeliğin açıldı.\n⏰ Bitiş: ${fmtDate(r.end)}\n\nAşağıdaki butonları kullan:\n${B.kupon}: günde ${limitOf(users[id])} kupon\n${B.acik}: iddaa'nın yurt dışından yüksek verdiği oranlar\n${B.cizgi}: iddaa'nın çizgiyi yurt dışından farklı açtığı maçlar\n${B.karne}: kuponlarının sonuçları`, MENU);
   }
   if (!u) return tgSend(chatId, "Bu bot üyelere özeldir. Üyelik kodun varsa buraya yaz (ör. GV-ABC123).");
-  if (!isActive(u)) return tgSend(chatId, "⏰ Üyelik süren doldu. Devam etmek için yöneticiden yeni kod al ve buraya yaz.", NOMENU);
+  if (!isActive(u)) return tgSend(chatId, u.cancelled ? "⛔ Üyeliğin iptal edildi. Yeni üyelik için yöneticiden kod al ve buraya yaz." : "⏰ Üyelik süren doldu. Devam etmek için yöneticiden yeni kod al ve buraya yaz.", NOMENU);
   void touch(id, chat.first_name, chat.username);
   if (text === B.kupon || text === "/kupon") {
     void typing(chatId);
@@ -45,6 +45,7 @@ async function aboneUpdate(chatId: number, text: string, chat: { first_name?: st
     void typing(chatId);
     return tgSend(chatId, await aboneAcik(), MENU);
   }
+  if (text === B.cizgi || text === "/cizgi") return tgSend(chatId, await aboneCizgi(), MENU);
   if (text === B.karne || text === "/karne") return tgSend(chatId, await aboneKarne(id, u), MENU);
   return tgSend(chatId, `Aşağıdaki butonları kullan.\n⏰ Üyelik bitişi: ${fmtDate(u.end)}`, MENU);
 }

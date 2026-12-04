@@ -2,6 +2,7 @@ import { getJSON, setJSON } from "../auth/store";
 import { settleLeg, type Kupon } from "../kupon";
 import { trDate } from "../tracking";
 import { runTool } from "./tools";
+import { loadOpenLineGaps } from "../openLineGap";
 
 /**
  * Süreli bot aboneleri (kullanıcılar).
@@ -39,6 +40,8 @@ export interface Abone {
   /** gün → o gün aldığı kupon sayısı */
   daily?: { date: string; n: number };
   lastSeen?: string;
+  /** admin iptal etti */
+  cancelled?: boolean;
   /** süre bitti mesajı gönderildi mi */
   endedSent?: boolean;
 }
@@ -87,7 +90,7 @@ export async function redeem(raw: string, chat: string, name?: string, username?
   const prev = users[chat];
   const from = isActive(prev, now) ? Date.parse(prev!.end) : now;
   const end = new Date(from + c.days * 86400_000).toISOString();
-  users[chat] = { ...(prev ?? {}), chat, name, username, code, start: isActive(prev, now) ? prev!.start : new Date(now).toISOString(), end, limit: limitOf(c), endedSent: false };
+  users[chat] = { ...(prev ?? {}), chat, name, username, code, start: isActive(prev, now) ? prev!.start : new Date(now).toISOString(), end, limit: limitOf(c), endedSent: false, cancelled: false };
   c.usedBy = chat;
   c.usedAt = new Date(now).toISOString();
   await setJSON(K.codes, codes);
@@ -223,4 +226,31 @@ export async function touch(chat: string, name?: string, username?: string) {
   if (name) users[chat].name = name;
   if (username) users[chat].username = username;
   await saveAbone(users);
+}
+
+/** Kullanıcı: açılış çizgi açıkları (başlamamış maçlar) */
+export async function aboneCizgi(): Promise<string> {
+  const all = await loadOpenLineGaps();
+  const now = Date.now();
+  const fl = (x: number) => String(x).replace(".", ",");
+  const up = all.filter((p) => Date.parse(p.kickoff) > now).sort((a, b) => a.kickoff.localeCompare(b.kickoff)).slice(0, 10);
+  const dec = all.filter((p) => typeof p.won === "boolean");
+  const won = dec.filter((p) => p.won).length;
+  const head = `📏 Açılış çizgi açıkları\niddaa bir çizgiyi yurt dışından farklı açtığında yakalanır.${dec.length ? `\nŞimdiye kadar: ${won}/${dec.length} tuttu (%${Math.round((won / dec.length) * 100)})` : ""}`;
+  if (!up.length) return `${head}\n\nŞu an başlamamış maçta açılış çizgi açığı yok.`;
+  return `${head}\n\n${up
+    .map((p) => `⚽ ${tm(p.kickoff)} · ${p.home} – ${p.away}\n   ${p.label} @ ${p.odd.toFixed(2)}\n   iddaa ${fl(p.iddaaOpen.line)}'ten açtı, ${p.book ?? "Pinnacle"} ${fl(p.foreignOpen.line)}'ten (${Math.abs(p.diff)} çizgi fark)`)
+    .join("\n\n")}`;
+}
+
+/** Admin: üyeliği iptal et (hemen biter, kullanıcıya haber verilir) */
+export async function cancelAbone(chat: string, send: (chat: string, text: string) => Promise<void>) {
+  const users = await loadAbone();
+  const u = users[chat];
+  if (!u) return;
+  u.end = new Date().toISOString();
+  u.endedSent = true;
+  u.cancelled = true;
+  await saveAbone(users);
+  await send(chat, "⛔ Üyeliğin yönetici tarafından iptal edildi.");
 }

@@ -10,7 +10,7 @@ import { postGapResults, recordAllGaps } from "@/lib/tgGap";
 import { forceSyncOddsPapi } from "@/lib/providers/oddsPapi";
 import { loadAnalyses } from "@/lib/data";
 import { setupWebhook } from "@/lib/asistan/bot";
-import { deleteAboneCode, duyuruGonder, newAboneCode, setAboneLimit } from "@/lib/asistan/abone";
+import { deleteAboneCode, duyuruGonder, newAboneCode, setAboneLimit, cancelAbone } from "@/lib/asistan/abone";
 import { tgSend } from "@/lib/asistan/bot";
 import { newLinkCode, unlinkChat, webhookSecret } from "@/lib/asistan/memory";
 import { shareLiveManual, shareManual } from "@/lib/tgManual";
@@ -237,5 +237,12 @@ export async function changeAboneLimit(formData: FormData) {
   const limit = Number(formData.get("limit"));
   if (!(limit >= 1 && limit <= 100)) back("Günlük kupon hakkı 1 ile 100 arasında olmalı.", false);
   await setAboneLimit(String(formData.get("chat") ?? ""), limit);
+  redirect("/admin#aboneler");
+}
+
+/** Abone: üyeliği iptal et */
+export async function cancelAboneAction(formData: FormData) {
+  await requireAdmin();
+  await cancelAbone(String(formData.get("chat") ?? ""), (c, t) => tgSend(c, t));
   redirect("/admin#aboneler");
 }

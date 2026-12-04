@@ -1,7 +1,7 @@
 import { fmtDate, isActive, karneOf, loadAbone, loadAboneKupons, loadCodes, loadDuyurular, limitOf } from "@/lib/asistan/abone";
 import { botUsername } from "@/lib/asistan/bot";
 import { trDate } from "@/lib/tracking";
-import { changeAboneLimit, createAboneCode, removeAboneCode, sendDuyuru } from "./actions";
+import { cancelAboneAction, changeAboneLimit, createAboneCode, removeAboneCode, sendDuyuru } from "./actions";
 
 /** Admin: süreli bot kullanıcıları, kod üretme ve duyuru */
 export default async function Aboneler({ yeni }: { yeni?: string }) {
@@ -28,7 +28,7 @@ export default async function Aboneler({ yeni }: { yeni?: string }) {
       <section className="card pad adm" id="aboneler">
         <h2 className="card-title">👥 Bot kullanıcıları</h2>
         <p className="muted small" style={{ marginTop: 0 }}>
-          Süre seç, kod üret, kullanıcıya ver. Kullanıcı kodu botta yazınca süre o an başlar. Kullanıcı yalnız şunları yapabilir: günlük hakkı kadar kupon, açık oranlar, kendi karnesi. Kuponların sonucu maç bitince kullanıcıya otomatik gider.
+          Süre seç, kod üret, kullanıcıya ver. Kullanıcı kodu botta yazınca süre o an başlar. Kullanıcı yalnız şunları yapabilir: günlük hakkı kadar kupon, açık oranlar, açılış çizgi açıkları, kendi karnesi. Kuponların sonucu maç bitince kullanıcıya otomatik gider.
         </p>
 
         {code && (
@@ -82,7 +82,7 @@ export default async function Aboneler({ yeni }: { yeni?: string }) {
                   {code?.note && <span className="muted small">· {code.note}</span>}
                 </div>
                 <div className="small" style={{ marginTop: 4 }}>
-                  {fmtDate(u.start)} → {fmtDate(u.end)} · <b className={on ? "pos" : "neg"}>{left(u.end)}</b>
+                  {fmtDate(u.start)} → {fmtDate(u.end)} · <b className={on ? "pos" : "neg"}>{u.cancelled && !on ? "iptal edildi" : left(u.end)}</b>
                 </div>
                 <div className="small muted" style={{ marginTop: 2 }}>
                   Bugün kupon: {u.daily?.date === today ? u.daily.n : 0}/{limitOf(u)} · Toplam: {s.toplam} · Tutan {s.tutan} · Yatan {s.yatan} · Bekleyen {s.bekleyen}
@@ -94,6 +94,12 @@ export default async function Aboneler({ yeni }: { yeni?: string }) {
                   <input name="limit" type="number" min={1} max={100} defaultValue={limitOf(u)} required style={{ width: 80 }} />
                   <button className="btn" style={{ padding: "4px 10px" }}>Kaydet</button>
                 </form>
+                {on && (
+                  <form action={cancelAboneAction} style={{ marginTop: 6 }}>
+                    <input type="hidden" name="chat" value={u.chat} />
+                    <button className="btn block" style={{ padding: "4px 10px", color: "var(--neg, #e5484d)" }}>⛔ Üyeliği iptal et</button>
+                  </form>
+                )}
               </div>
             );
           })}
