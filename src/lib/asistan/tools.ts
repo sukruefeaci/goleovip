@@ -55,6 +55,11 @@ export const TOOL_DECLS = [
     description: "Bir takımın son biten maçlarının skorlarını internetten (Google Arama) getirir. 'X maçı kaç kaç bitti', 'X dün ne yaptı' gibi sorular için.",
     parameters: { type: "object", properties: { takim: { type: "string", description: "Takım adı, ör. 'Göztepe'." } }, required: ["takim"] },
   },
+  {
+    name: "skor_tahmini",
+    description: "Bir maçın sitedeki modele göre skor tahmini: en olası skorlar, gol beklentisi, 1/X/2, 2.5 üst ve karşılıklı gol ihtimali. Önce mac_ara ile maçı bul, mac_id ver.",
+    parameters: { type: "object", properties: { mac_id: { type: "string" } }, required: ["mac_id"] },
+  },
   { name: "karne", description: "Asistanın kuponlarının sonuçları ve tercih türlerine göre öğrendikleri.", parameters: { type: "object", properties: {} } },
   { name: "oran_aciklari", description: "Şu an iddaa'nın yurt dışından yüksek oran verdiği tercihler (oran açıkları).", parameters: { type: "object", properties: {} } },
   { name: "hafizaya_yaz", description: "Kullanıcının kalıcı tercihini ya da kuralını hafızaya kaydeder (ör. '1.5 Alt tercihlerini kuponlara koyma').", parameters: { type: "object", properties: { not: { type: "string" } }, required: ["not"] } },
@@ -175,6 +180,20 @@ export async function runTool(name: string, a: Args, istek: string): Promise<unk
       not = typeof a.not === "string" ? a.not : undefined;
     const r = id.startsWith("live-") ? await shareLiveManual(Number(id.slice(5)), key, not) : await shareManual(await analyses(), id, key, not);
     return r.ok ? { tamam: "Kanalda paylaşıldı; maç bitince sonucu otomatik gidecek." } : { hata: r.error };
+  }
+  if (name === "skor_tahmini") {
+    const m = (await analyses()).find((x) => x.match.id === String(a.mac_id ?? ""));
+    if (!m) return { hata: "Maç bulunamadı (canlı maçlar için skor tahmini yok)" };
+    const pct = (x: number) => `%${Math.round(x * 100)}`;
+    return {
+      mac: `${m.match.home} - ${m.match.away}`,
+      saat: tm(m.match.kickoff),
+      en_olasi_skorlar: m.summary.topScores.slice(0, 5).map((t) => `${t.score} (${pct(t.prob)})`),
+      gol_beklentisi: `${m.lambda.home.toFixed(2)} - ${m.lambda.away.toFixed(2)}`,
+      ms_1_x_2: m.model1x2.map(pct).join(" / "),
+      ust_2_5: pct(m.summary.over25),
+      karsilikli_gol: pct(m.summary.btts),
+    };
   }
   if (name === "mac_sonucu") {
     const takim = String(a.takim ?? "").trim();
