@@ -152,6 +152,9 @@ export default async function OddsGapPage({ searchParams }: { searchParams: Prom
         <h1>Oran açığı</h1>
         <span className="muted small">{withForeign} maçta yurt dışı oranı var</span>
       </div>
+      <Link href="/pinnacle" className="btn block" style={{ marginBottom: 12 }}>
+        🔎 Maç ara · Pinnacle oranlarını gör
+      </Link>
       {(kt.found > 0 || ky.found > 0) && (
         <div className="card pad gp-sum">
           {(
