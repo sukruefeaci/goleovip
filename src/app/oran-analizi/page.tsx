@@ -152,6 +152,9 @@ export default async function OddsAnalysisPage({ searchParams }: { searchParams:
         <h1>Oran analizi</h1>
         <span className="muted small">{histCount.toLocaleString("tr-TR")} geçmiş maç</span>
       </div>
+      <Link href="/benzer-oranlar" className="btn block" style={{ marginBottom: 12 }}>
+        📋 Benzer oranlı maçlar · günün en uyumlu 5 maçı
+      </Link>
 
       <div className="daytabs" role="tablist">
         {(Object.keys(DAYS) as DayKey[]).map((k) => (
